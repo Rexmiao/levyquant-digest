@@ -32,6 +32,21 @@ class SubscriptionError(StateError):
     """A safe configuration/input error; never contains an address or token."""
 
 
+class SubscriptionManagementError(SubscriptionError):
+    """A controlled administrator error with no input values in its message."""
+
+    _MESSAGES = {
+        "invalid_request": "Invalid subscriber management request",
+        "subscriber_status_conflict": "The subscriber status is protected",
+        "subscriber_capacity": "Subscriber capacity reached",
+        "subscriber_not_found": "Subscriber not found",
+    }
+
+    def __init__(self, code: str):
+        self.code = code if code in self._MESSAGES else "invalid_request"
+        super().__init__(self._MESSAGES[self.code])
+
+
 def validate_email(value: str) -> str:
     if (not isinstance(value, str) or len(value) > 254
             or any(ord(char) < 32 or ord(char) == 127 for char in value)):
@@ -134,9 +149,9 @@ class SubscriptionService:
                 if confirmation["status"] in ("reserved", "accepted", "rejected", "uncertain"):
                     if not isinstance(confirmation.get("reservation_id"), str) or not _ID.fullmatch(confirmation["reservation_id"]):
                         raise StateError("Confirmation reservation is invalid")
-            if record["status"] == "pending" and confirmation is None:
+            if record["status"] == "pending" and confirmation is None and record.get("admin_pending") is not True:
                 raise StateError("Pending subscription has no confirmation state")
-            if any(flag in record and type(record[flag]) is not bool for flag in ("legacy_authorized", "opted_out")):
+            if any(flag in record and type(record[flag]) is not bool for flag in ("legacy_authorized", "opted_out", "admin_pending")):
                 raise StateError("Subscription authorization flags are invalid")
         limits = registry["limits"]
         if (not isinstance(limits.get("date"), str) or not isinstance(limits.get("hour"), str)
@@ -209,6 +224,7 @@ class SubscriptionService:
                 for identifier, expired in list(registry["records"].items()):
                     proof = expired.get("confirmation")
                     if (expired["status"] == "pending" and not expired.get("legacy_authorized") and not expired.get("opted_out")
+                            and not expired.get("admin_pending")
                             and proof and proof["status"] not in ("reserved", "uncertain")
                             and now >= _timestamp(proof["expires_at"])):
                         del registry["records"][identifier]
@@ -254,7 +270,7 @@ class SubscriptionService:
                 return {"status": "confirmed"}, False
             if sum(row["status"] == "confirmed" for row in registry["records"].values()) >= MAX_CONFIRMED:
                 return invalid, False
-            record.update(status="confirmed", confirmed_at=now.isoformat(), opted_out=False)
+            record.update(status="confirmed", confirmed_at=now.isoformat(), opted_out=False, admin_pending=False)
             return {"status": "confirmed"}, True
         return self._mutate(change)
 
@@ -278,9 +294,96 @@ class SubscriptionService:
             return {"status": "unsubscribed"}, True
         return self._mutate(change)
 
-    def list_subscribers(self) -> list[dict]:
+    @staticmethod
+    def _management_inputs(status: str, consent: bool, internal, allowed: tuple[str, ...]) -> set[str]:
+        if (not isinstance(status, str) or status not in allowed or type(consent) is not bool
+                or (status == "confirmed" and consent is not True)
+                or not isinstance(internal, (list, tuple)) or len(internal) > 100):
+            raise SubscriptionManagementError("invalid_request")
+        try:
+            return {validate_email(address) for address in internal}
+        except SubscriptionError:
+            raise SubscriptionManagementError("invalid_request") from None
+
+    @staticmethod
+    def _status_locked(record: dict, internal: set[str]) -> bool:
+        confirmation = record.get("confirmation") or {}
+        return (record["email"] in internal or record["status"] in ("unsubscribed", "suppressed")
+                or record.get("opted_out") is True or confirmation.get("status") in ("reserved", "uncertain"))
+
+    def admin_add_subscribers(self, emails: list[str], status: str, *, consent=False, internal=()) -> dict:
+        """Add one or many previously absent addresses with a single CAS write.
+
+        Pending imports have no confirmation message. Confirmed imports require
+        the operator's explicit assertion of prior consent; neither sends mail.
+        Existing records, especially opt-out tombstones, are never reactivated.
+        """
+        required = self._management_inputs(status, consent, internal, ("pending", "confirmed"))
+        if not isinstance(emails, list) or not 1 <= len(emails) <= 100:
+            raise SubscriptionManagementError("invalid_request")
+        try:
+            normalized = list(dict.fromkeys(validate_email(address) for address in emails))
+        except SubscriptionError:
+            raise SubscriptionManagementError("invalid_request") from None
+        now = self._now()
+        def change(registry):
+            existing = {record["email"] for record in registry["records"].values()}
+            additions = [address for address in normalized if address not in existing and address not in required]
+            if (len(registry["records"]) + len(additions) > MAX_RECORDS
+                    or (status == "confirmed" and sum(record["status"] == "confirmed"
+                        for record in registry["records"].values()) + len(additions) > MAX_CONFIRMED)):
+                raise SubscriptionManagementError("subscriber_capacity")
+            for address in additions:
+                record = self._new_record(address, now, status=status)
+                record.update(admin_pending=status == "pending", managed_at=now.isoformat(),
+                              confirmed_at=now.isoformat() if status == "confirmed" else None)
+                if status == "confirmed":
+                    record["confirmed_via"] = "administrator_prior_consent"
+                registry["records"][record["id"]] = record
+            return {"added": len(additions), "skipped": len(emails) - len(additions)}, bool(additions)
+        return self._mutate(change)
+
+    def admin_update_status(self, identifier: str, status: str, *, consent=False, internal=()) -> dict:
+        """Manage eligibility without sending mail or reviving opt-out records."""
+        required = self._management_inputs(status, consent, internal, ("pending", "confirmed", "suppressed"))
+        if not isinstance(identifier, str) or not _ID.fullmatch(identifier):
+            raise SubscriptionManagementError("subscriber_not_found")
+        now = self._now()
+        def change(registry):
+            record = registry["records"].get(identifier)
+            if record is None:
+                raise SubscriptionManagementError("subscriber_not_found")
+            if record["email"] in required or (status != "suppressed" and self._status_locked(record, required)):
+                raise SubscriptionManagementError("subscriber_status_conflict")
+            if record["status"] == status and (status != "pending" or record.get("admin_pending") is True):
+                return {"status": status}, False
+            if (status == "confirmed" and record["status"] != "confirmed"
+                    and sum(row["status"] == "confirmed" for row in registry["records"].values()) >= MAX_CONFIRMED):
+                raise SubscriptionManagementError("subscriber_capacity")
+            record.update(status=status, admin_pending=status == "pending", managed_at=now.isoformat())
+            if status == "suppressed":
+                # Preserve any reservation so a worker already in SMTP may
+                # record its outcome, while all subsequent eligibility stops.
+                record.update(opted_out=True, suppressed_at=now.isoformat())
+            elif status == "pending":
+                # Invalidate old confirmation links as well as old legacy
+                # authorization. Only a fresh public request can queue mail.
+                prior = record.get("confirmation")
+                if prior:
+                    record["previous_confirmation_delivery"] = {
+                        key: prior[key] for key in ("status", "requested_at", "expires_at", "reserved_at",
+                                                   "completed_at", "stage", "smtp_code") if key in prior}
+                record.update(confirmation=None, confirmed_at=None)
+            else:
+                record.update(confirmed_at=now.isoformat(), confirmed_via="administrator_prior_consent")
+            return {"status": status}, True
+        return self._mutate(change)
+
+    def list_subscribers(self, *, internal=()) -> list[dict]:
+        required = self._management_inputs("pending", False, internal, ("pending",))
         fields = ("id", "email", "status", "created_at", "confirmed_at")
-        return [{key: record.get(key) for key in fields} for record in self._load()["records"].values()]
+        return [{**{key: record.get(key) for key in fields}, "status_locked": self._status_locked(record, required)}
+                for record in self._load()["records"].values()]
 
     def confirmation_delivery_status(self, email: str) -> dict:
         """Read only safe delivery metadata; no identifier, address, link or token."""
@@ -299,18 +402,13 @@ class SubscriptionService:
         result["stage"] = stage if isinstance(stage, str) and stage in stages else None
         return result
 
-    def admin_suppress(self, identifier: str) -> dict:
-        if not isinstance(identifier, str) or not _ID.fullmatch(identifier):
-            return {"status": "not_found"}
-        def change(registry):
-            record = registry["records"].get(identifier)
-            if record is None:
-                return {"status": "not_found"}, False
-            if record["status"] == "suppressed":
-                return {"status": "suppressed"}, False
-            record.update(status="suppressed", opted_out=True, suppressed_at=self._now().isoformat())
-            return {"status": "suppressed"}, True
-        return self._mutate(change)
+    def admin_suppress(self, identifier: str, *, internal=()) -> dict:
+        try:
+            return self.admin_update_status(identifier, "suppressed", internal=internal)
+        except SubscriptionManagementError as error:
+            if error.code == "subscriber_not_found":
+                return {"status": "not_found"}
+            raise
 
     def delivery_recipients(self, subscribers: list[str], internal: list[str], *, include_public_subscribers=True) -> list[str]:
         if (not isinstance(subscribers, list) or not isinstance(internal, list) or not internal
@@ -337,7 +435,8 @@ class SubscriptionService:
                     existing["legacy_authorized"] = True
                     changed = True
             blocked = {record["email"] for record in registry["records"].values()
-                       if record["status"] in ("unsubscribed", "suppressed") or record.get("opted_out")}
+                       if record["status"] in ("unsubscribed", "suppressed") or record.get("opted_out")
+                       or record.get("admin_pending") is True}
             confirmed = [record["email"] for record in registry["records"].values()
                          if include_public_subscribers and record["status"] == "confirmed"]
             combined = list(dict.fromkeys(internal + [email for email in subscribers + confirmed if email not in blocked]))
@@ -381,7 +480,8 @@ class SubscriptionService:
         if email in required:
             return "internal"
         record = self._find(self._load(), email)
-        if record is None or record["status"] in ("unsubscribed", "suppressed") or record.get("opted_out"):
+        if (record is None or record["status"] in ("unsubscribed", "suppressed") or record.get("opted_out")
+                or record.get("admin_pending") is True):
             return "blocked"
         if record["status"] == "confirmed":
             return "confirmed"
@@ -392,7 +492,8 @@ class SubscriptionService:
             raise SubscriptionError("Confirmation batch limit must be between 1 and 20")
         now = self._now()
         pending = [record for record in self._load()["records"].values()
-                   if record["status"] == "pending" and record["confirmation"]["status"] == "queued"
+                   if record["status"] == "pending" and record.get("confirmation")
+                   and record["confirmation"]["status"] == "queued"
                    and now < _timestamp(record["confirmation"]["expires_at"])]
         return [{"id": row["id"], "email": row["email"]} for row in sorted(pending, key=lambda row: row["created_at"])[:limit]]
 
@@ -402,7 +503,8 @@ class SubscriptionService:
         now = self._now()
         def change(registry):
             record = registry["records"].get(identifier)
-            if (not record or record["status"] != "pending" or record["confirmation"]["status"] != "queued"
+            if (not record or record["status"] != "pending" or not record.get("confirmation")
+                    or record["confirmation"]["status"] != "queued"
                     or now >= _timestamp(record["confirmation"]["expires_at"])):
                 return None, False
             reservation_id = secrets.token_urlsafe(18)

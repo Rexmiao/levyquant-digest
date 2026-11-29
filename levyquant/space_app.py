@@ -34,11 +34,19 @@ from .source_settings import (SourceSettingsError, default_moomoo_queries,
                               read_moomoo_settings, validate_moomoo_snapshot,
                               write_moomoo_settings)
 from .state_store import GitHubStateStore, LocalStateStore, StateConflict, StateError
-from .subscriptions import SubscriptionError, validate_email, validate_public_base_url
+from .subscriptions import SubscriptionError, SubscriptionManagementError, validate_email, validate_public_base_url
 
 ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "Rexmiao/levyquant-digest"
 MAX_BODY_BYTES = 4096
+MAX_SUBSCRIBER_BODY_BYTES = 32 * 1024
+ADMIN_SUBSCRIBERS_PATH = "/api/admin/subscribers"
+_SUBSCRIBER_ERROR_STATUS = {
+    "invalid_request": 400,
+    "subscriber_not_found": 404,
+    "subscriber_status_conflict": 409,
+    "subscriber_capacity": 409,
+}
 MAX_GITHUB_BYTES = 256 * 1024
 PUBLIC_PATH = "public/latest.json"
 _WORKFLOWS = frozenset(("daily-digest.yml", "subscription-mail.yml"))
@@ -287,6 +295,45 @@ class SpaceApplication:
             return self._subscription_factory()
         from .subscriptions import service_from_env
         return service_from_env(environment)
+
+    def _fixed_internal_recipients(self) -> list[str]:
+        configured = self.environment.get("DIGEST_INTERNAL_RECIPIENTS", "")
+        if not configured:
+            return []
+        try:
+            return daily.recipients_from(configured)
+        except daily.ConfigurationError:
+            raise AppError(503, "not_configured") from None
+
+    def _manage_subscribers(self, body: dict) -> dict:
+        if not isinstance(body, dict):
+            raise AppError(400, "invalid_request")
+        action = body.get("action")
+        consent = body.get("consent", False)
+        if type(consent) is not bool:
+            raise AppError(400, "invalid_request")
+        if action == "add":
+            _body_fields(body, {"action", "emails", "status", "consent"})
+            status = _string(body, "status", 16)
+        elif action in ("suppress", "update_status"):
+            _body_fields(body, {"action", "id"} if action == "suppress"
+                         else {"action", "id", "status", "consent"})
+            identifier = _string(body, "id", 128)
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", identifier):
+                raise AppError(400, "invalid_request")
+            status = "suppressed" if action == "suppress" else _string(body, "status", 16)
+        else:
+            raise AppError(400, "invalid_request")
+        internal = self._fixed_internal_recipients()
+        service = self._new_subscription_service()
+        try:
+            if action == "add":
+                return service.admin_add_subscribers(body.get("emails"), status, consent=consent, internal=internal)
+            if action == "suppress":
+                return service.admin_suppress(identifier, internal=internal)
+            return service.admin_update_status(identifier, status, consent=consent, internal=internal)
+        except SubscriptionManagementError as error:
+            raise AppError(_SUBSCRIBER_ERROR_STATUS[error.code], error.code) from None
 
     def _moomoo_defaults(self) -> list[str]:
         config = daily.read_json(ROOT / "config/cloud.json")
@@ -776,12 +823,12 @@ class SpaceApplication:
             if not isinstance(result, dict) or result.get("status") not in allowed:
                 raise AppError(503, "temporarily_unavailable")
             return 200, {"status": result["status"]}
-        if method == "GET" and path == "/api/admin/subscribers":
+        if method == "GET" and path == ADMIN_SUBSCRIBERS_PATH:
             stage = "subscription_service_init"
             try:
                 service = self._new_subscription_service()
                 stage = "subscriber_registry_read"
-                return 200, {"subscribers": service.list_subscribers()}
+                return 200, {"subscribers": service.list_subscribers(internal=self._fixed_internal_recipients())}
             except StateError as error:
                 return 503, {"error": "state_unavailable", "error_stage": stage,
                              "state_error_type": _private_error_details(error)["error_type"]}
@@ -792,14 +839,8 @@ class SpaceApplication:
             except SubscriptionError:
                 raise AppError(400, "invalid_request") from None
             return 200, self._new_subscription_service().confirmation_delivery_status(email)
-        if method == "POST" and path == "/api/admin/subscribers":
-            _body_fields(body, {"id", "action"})
-            if body.get("action") != "suppress":
-                raise AppError(400, "invalid_request")
-            identifier = _string(body, "id", 128)
-            if not re.fullmatch(r"[A-Za-z0-9_-]+", identifier):
-                raise AppError(400, "invalid_request")
-            return 200, self._new_subscription_service().admin_suppress(identifier)
+        if method == "POST" and path == ADMIN_SUBSCRIBERS_PATH:
+            return 200, self._manage_subscribers(body)
         if method == "GET" and path == "/api/admin/status":
             return 200, self._admin_status()
         if method == "GET" and path == "/api/admin/delivery-report":
@@ -925,18 +966,18 @@ class SpaceRequestHandler(BaseHTTPRequestHandler):
     def send_error(self, code, message=None, explain=None):
         self._respond(code, {"error": "invalid_request"})
 
-    def _body_size(self) -> int:
+    def _body_size(self, maximum=MAX_BODY_BYTES) -> int:
         if self.headers.get("Transfer-Encoding") is not None:
             raise AppError(400, "invalid_request")
         lengths = self.headers.get_all("Content-Length", [])
         if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,10}", lengths[0]):
             raise AppError(400, "invalid_request")
         size = int(lengths[0])
-        if size > MAX_BODY_BYTES:
+        if size > maximum:
             # A tiny rejected body can already be in the receive buffer.
             # Consume only this bounded case so closing the connection does
             # not reset the response while unread request bytes remain.
-            if size == MAX_BODY_BYTES + 1:
+            if size == maximum + 1:
                 self.rfile.read(size)
             raise AppError(413, "request_too_large")
         return size
@@ -947,8 +988,8 @@ class SpaceRequestHandler(BaseHTTPRequestHandler):
             raise AppError(400, "invalid_request")
         return raw
 
-    def _json_body(self) -> dict:
-        size = self._body_size()
+    def _json_body(self, maximum=MAX_BODY_BYTES) -> dict:
+        size = self._body_size(maximum)
         if self.headers.get_content_type() != "application/json":
             self._body_bytes(size)
             raise AppError(415, "json_required")
@@ -1084,7 +1125,8 @@ class SpaceRequestHandler(BaseHTTPRequestHandler):
                 # Authenticate before reading a potentially slow admin body.
                 if path.startswith("/api/admin/"):
                     app.authorize(authorization)
-                body = self._json_body() if self.command == "POST" else None
+                body_limit = MAX_SUBSCRIBER_BODY_BYTES if path == ADMIN_SUBSCRIBERS_PATH else MAX_BODY_BYTES
+                body = self._json_body(body_limit) if self.command == "POST" else None
                 client = hashlib.sha256(self.client_address[0].encode("utf-8")).hexdigest()
                 status, response = app.handle_api(self.command, path, body,
                     authorization=authorization, client_id=client)

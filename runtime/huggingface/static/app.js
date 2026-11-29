@@ -187,7 +187,7 @@
   "adminRefresh": "Refresh status",
   "adminSubscribersEyebrow": "SUBSCRIBERS",
   "adminSubscribersTitle": "Subscriber list",
-  "adminSubscribersCopy": "Public subscribers must confirm their email. Fixed internal recipients remain in a separate GitHub list.",
+  "adminSubscribersCopy": "Public signups confirm by email. Administrators may confirm a recipient only with their prior consent. Fixed internal recipients remain on a separate protected list.",
   "adminEmailColumn": "Email",
   "adminStatusColumn": "Status",
   "adminActionColumn": "Manage",
@@ -267,7 +267,7 @@
   "adminRefresh": "刷新状态",
   "adminSubscribersEyebrow": "订阅读者",
   "adminSubscribersTitle": "订阅名单",
-  "adminSubscribersCopy": "公开订阅须完成邮箱确认。固定内部收件人由 GitHub 中的独立名单保留。",
+  "adminSubscribersCopy": "公开订阅需通过邮件确认。管理员仅可在对方事先同意后将其设为已确认。固定内部收件人由独立名单保护。",
   "adminEmailColumn": "邮箱",
   "adminStatusColumn": "状态",
   "adminActionColumn": "管理",
@@ -516,6 +516,58 @@
     footerNavLabel: '页脚导航', footerMainSite: 'Lévy Quant 主站', factWhenLabel: '送达', factLanguageLabel: '语言',
     factLanguageValue: '先英文，后简体中文', factPriceLabel: '价格', leadLabel: '头条'
   });
+  Object.assign(TEXT.en, {
+    subscriberTableLabel: 'Subscriber list and status controls',
+    subscriberStatusHelp: 'Changes take effect only after Save. Opted-out or protected records cannot be reactivated here.',
+    subscriberAddTitle: 'Add subscribers', subscriberEmailsLabel: 'Email address or list',
+    subscriberEmailsPlaceholder: 'reader@example.com\nanother@example.com',
+    subscriberEmailsHelp: 'Enter 1–100 addresses, separated by lines, spaces, commas or semicolons. Chinese punctuation is also accepted.',
+    subscriberInitialStatus: 'Initial status', subscriberAddButton: 'Add subscribers', subscriberAdding: 'Adding…',
+    subscriberConsent: 'I confirm that every address above has already agreed to receive Lévy Quant emails.',
+    subscriberRowConsent: 'This recipient has already agreed to receive Lévy Quant emails.',
+    subscriberAddHelp: 'This action sends no email. Pending entries do not receive the briefing. Existing addresses and fixed internal recipients are skipped.',
+    subscriberSave: 'Save', subscriberSaving: 'Saving…', subscriberUnsaved: 'Not saved', subscriberLocked: 'Protected status · read only',
+    subscriberStatusFor: 'Subscription status for {email}', subscriberSaveFor: 'Save subscription status for {email}',
+    subscriberConsentFor: 'Prior email consent for {email}',
+    subscriberEmailsInvalid: 'Enter valid plain email addresses. The whole batch must be valid before saving.',
+    subscriberTooMany: 'Use at most 100 addresses in one batch.', subscriberReady: '{count} addresses ready.',
+    subscriberConsentRequired: 'Confirm prior consent before selecting Confirmed.',
+    subscriberAdded: 'Added: {added}. Skipped existing, duplicate or fixed internal addresses: {skipped}. No email was sent.',
+    subscriberStatusSaved: 'Subscription status saved.',
+    subscriberSavedRefreshFailed: 'Saved, but the list could not be refreshed. Use Refresh status to check the saved result before trying again.',
+    subscriberAddRefreshFailed: 'Added: {added}; skipped: {skipped}. Saved, but the list could not be refreshed. Use Refresh status to check it.',
+    subscriberSaveFailed: 'The saved result could not be confirmed. Refresh the list before trying again.',
+    subscriberConflict: 'This record is protected, opted out, or currently being delivered. Refresh the list; its status was not changed here.',
+    subscriberCapacity: 'The subscriber limit has been reached. This change was not saved.',
+    subscriberNotFound: 'This subscription was not found. Refresh the list before trying again.',
+    subscriberBatchTooLarge: 'This batch is too large. Use fewer addresses and try again.'
+  });
+  Object.assign(TEXT.zh, {
+    subscriberTableLabel: '订阅名单和状态管理',
+    subscriberStatusHelp: '修改后需点击“保存”才会生效。已退订或受保护的记录不能在此重新激活。',
+    subscriberAddTitle: '添加订阅者', subscriberEmailsLabel: '单个或批量邮箱',
+    subscriberEmailsPlaceholder: 'reader@example.com\nanother@example.com',
+    subscriberEmailsHelp: '每批 1–100 个邮箱，可用换行、空格、逗号或分号分隔，也支持中文标点。',
+    subscriberInitialStatus: '初始状态', subscriberAddButton: '添加订阅者', subscriberAdding: '正在添加…',
+    subscriberConsent: '我确认以上每位收件人均已事先同意接收 Lévy Quant 邮件。',
+    subscriberRowConsent: '对方已事先同意接收 Lévy Quant 邮件。',
+    subscriberAddHelp: '此操作不发送邮件。待确认记录不会接收日报；已有、重复和固定内部地址会跳过。',
+    subscriberSave: '保存', subscriberSaving: '正在保存…', subscriberUnsaved: '尚未保存', subscriberLocked: '受保护状态 · 只读',
+    subscriberStatusFor: '{email} 的订阅状态', subscriberSaveFor: '保存 {email} 的订阅状态',
+    subscriberConsentFor: '{email} 的邮件接收同意确认',
+    subscriberEmailsInvalid: '请输入有效的普通邮箱地址；整批邮箱均有效后才可保存。',
+    subscriberTooMany: '每批最多 100 个邮箱。', subscriberReady: '已准备好 {count} 个邮箱。',
+    subscriberConsentRequired: '设为“已确认”前，请确认已获得对方同意。',
+    subscriberAdded: '已添加 {added} 个；跳过已有、重复或固定内部地址 {skipped} 个。未发送邮件。',
+    subscriberStatusSaved: '订阅状态已保存。',
+    subscriberSavedRefreshFailed: '已保存，但暂时无法刷新列表。请先点击“刷新状态”核对结果，再尝试修改。',
+    subscriberAddRefreshFailed: '已添加 {added} 个、跳过 {skipped} 个；已保存，但暂时无法刷新列表，请点击“刷新状态”核对。',
+    subscriberSaveFailed: '暂时无法确认保存结果，请先刷新名单核对后再重试。',
+    subscriberConflict: '该记录受保护、已退订或正在投递；本次未修改其状态，请刷新名单。',
+    subscriberCapacity: '订阅人数已达上限，本次修改未保存。',
+    subscriberNotFound: '未找到该订阅记录，请刷新名单后重试。',
+    subscriberBatchTooLarge: '本批内容过大，请减少邮箱数量后重试。'
+  });
   const DELIVERY_COUNT_FIELDS = [
     ['recipient_count', 'deliveryPlanned'], ['accepted', 'deliveryAccepted'], ['rejected', 'deliveryRejected'],
     ['uncertain', 'deliveryUncertain'], ['reserved', 'deliveryReserved'], ['pending', 'deliveryPending'],
@@ -553,6 +605,9 @@
   let moomooSettings = emptyMoomooSettings();
   const currentMessages = new Map();
   const pendingSubscriberActions = new Set();
+  const subscriberRowDrafts = new Map();
+  let subscriberAdd = emptySubscriberAdd();
+  let subscriberLoadSequence = 0;
   const archiveState = {months: [], month: '', query: '', date: '', results: null, selected: null,
     indexLoading: true, indexError: '', searching: false, searchError: '', opening: false, openError: ''};
   let archiveIndexSequence = 0, archiveSearchSequence = 0, archiveOpenSequence = 0;
@@ -645,8 +700,12 @@
         message(sessionExpired ? 'admin-email-login-status' : 'login-status',
           sessionExpired ? 'adminSessionExpired' : 'msgInvalidAdmin', true);
       }
-      throw errorFor(sessionExpired ? 'adminSessionExpired' : response.status === 401 ? 'msgInvalidAdmin' : response.status === 429 ? 'msgRateLimited' :
+      const failure = errorFor(sessionExpired ? 'adminSessionExpired' : response.status === 401 ? 'msgInvalidAdmin' : response.status === 429 ? 'msgRateLimited' :
         response.status === 503 ? 'msgTemporaryUnavailable' : 'msgOperationFailed', response.status);
+      if (path === '/api/admin/subscribers' && ['invalid_request', 'subscriber_status_conflict', 'subscriber_capacity', 'subscriber_not_found'].includes(data?.error)) {
+        failure.subscriberCode = data.error;
+      }
+      throw failure;
     }
     return data;
   }
@@ -1306,6 +1365,7 @@
         } else {
           logoutBusy = false;
           renderEmailLogin();
+          renderSubscribers();
         }
       }
     }
@@ -1331,6 +1391,11 @@
     view.deliveryReport = null;
     view.deliveryReportState = 'idle';
     pendingSubscriberActions.clear();
+    subscriberLoadSequence += 1;
+    subscriberRowDrafts.clear();
+    subscriberAdd = emptySubscriberAdd();
+    renderSubscriberAdd();
+    message('subscriber-management-status', '');
     moomooLoadSequence += 1;
     moomooSettings.draft = '';
     moomooSettings.savedQueries = [];
@@ -1383,8 +1448,139 @@
     node.classList.toggle('critical', critical);
     node.hidden = false;
   }
-  function renderSubscribers() {
+  function emptySubscriberAdd() {
+    return {emails: '', status: 'pending', consent: false, busy: false, message: '', error: false, values: {}};
+  }
+  function parseSubscriberEmails(value) {
+    const emails = value.trim().split(/[\s,;，；、]+/u).filter(Boolean);
+    if (emails.length > 100) return {emails, error: 'subscriberTooMany'};
+    const invalid = emails.some(email => {
+      if (email.length > 254 || !/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)) return true;
+      const [local, domain] = email.split('@');
+      return local.length > 64 || local.startsWith('.') || local.endsWith('.') || email.includes('..') ||
+        domain.split('.').some(part => !part || part.length > 63 || part.startsWith('-') || part.endsWith('-'));
+    });
+    return {emails, error: invalid ? 'subscriberEmailsInvalid' : ''};
+  }
+  function subscriberMutationBusy() {
+    return subscriberAdd.busy || pendingSubscriberActions.size > 0 || logoutBusy || adminSessionRestoring;
+  }
+  function subscriberLocked(item) {
+    return item.status_locked === true || !['pending', 'confirmed', 'seeded'].includes(item.status) ||
+      typeof item.id !== 'string' || !item.id;
+  }
+  function subscriberErrorKey(error) {
+    if (error.subscriberCode === 'subscriber_capacity') return 'subscriberCapacity';
+    if (error.status === 409) return 'subscriberConflict';
+    if (error.status === 404) return 'subscriberNotFound';
+    if (error.status === 400) return 'subscriberEmailsInvalid';
+    if (error.status === 413) return 'subscriberBatchTooLarge';
+    if (error.status === 429) return 'msgRateLimited';
+    return 'subscriberSaveFailed';
+  }
+  function renderSubscriberAdd() {
+    const field = $('subscriber-emails');
+    if (!field) return;
+    const state = subscriberAdd, parsed = parseSubscriberEmails(state.emails);
+    const disabled = !hasAdminSession() || subscriberMutationBusy() || view.subscribersLoading || view.subscribersUnavailable;
+    if (field.value !== state.emails) field.value = state.emails;
+    field.disabled = disabled;
+    field.setAttribute('aria-invalid', String(!!parsed.error));
+    $('subscriber-add-status-choice').value = state.status;
+    $('subscriber-add-status-choice').disabled = disabled;
+    $('subscriber-add-consent-label').hidden = state.status !== 'confirmed';
+    $('subscriber-add-consent').checked = state.consent;
+    $('subscriber-add-consent').disabled = disabled;
+    $('subscriber-add-form').setAttribute('aria-busy', String(state.busy));
+    const missingConsent = state.status === 'confirmed' && !state.consent;
+    $('subscriber-add-button').disabled = disabled || !parsed.emails.length || !!parsed.error || missingConsent;
+    $('subscriber-add-button').textContent = t(state.busy ? 'subscriberAdding' : 'subscriberAddButton');
+    message('subscriber-add-status', state.message || parsed.error ||
+      (parsed.emails.length ? missingConsent ? 'subscriberConsentRequired' : 'subscriberReady' : ''),
+      state.message ? state.error : !!parsed.error, state.message ? state.values : {count: parsed.emails.length});
+  }
+  async function reloadSubscriberList() {
+    if (!hasAdminSession()) return false;
+    view.subscribersLoading = true;
+    renderSubscribers();
+    try { return await loadAdminSubscribers(adminGeneration) === true; }
+    catch { return false; }
+  }
+  async function addSubscribers() {
+    const state = subscriberAdd, generation = adminGeneration, parsed = parseSubscriberEmails(state.emails);
+    if (!hasAdminSession() || subscriberMutationBusy() || view.subscribersLoading || view.subscribersUnavailable) return;
+    if (!parsed.emails.length || parsed.error || !['pending', 'confirmed'].includes(state.status)) {
+      state.message = parsed.error || 'subscriberEmailsInvalid'; state.error = true;
+      renderSubscriberAdd(); $('subscriber-emails').focus(); return;
+    }
+    if (state.status === 'confirmed' && !state.consent) {
+      state.message = 'subscriberConsentRequired'; state.error = true;
+      renderSubscriberAdd(); $('subscriber-add-consent').focus(); return;
+    }
+    state.busy = true; state.message = ''; state.error = false; subscriberLoadSequence += 1;
+    renderSubscribers();
+    try {
+      const result = await api('/api/admin/subscribers', {method: 'POST', admin: true,
+        body: {action: 'add', emails: parsed.emails, status: state.status, ...(state.status === 'confirmed' ? {consent: true} : {})}});
+      if (generation !== adminGeneration || state !== subscriberAdd) return;
+      if (!result || !['added', 'skipped'].every(key => Number.isInteger(result[key]) && result[key] >= 0 && result[key] <= 100)) throw errorFor('subscriberSaveFailed');
+      state.emails = ''; state.consent = false;
+      state.values = {added: result.added, skipped: result.skipped}; state.message = 'subscriberAdded';
+      subscriberLoadSequence += 1;
+      const refreshed = await reloadSubscriberList();
+      if (generation !== adminGeneration || state !== subscriberAdd) return;
+      if (!refreshed) state.message = 'subscriberAddRefreshFailed';
+    } catch (error) {
+      if (error.stale || generation !== adminGeneration || state !== subscriberAdd) return;
+      state.message = subscriberErrorKey(error); state.error = true;
+    } finally {
+      if (state === subscriberAdd) {
+        state.busy = false;
+        if (generation !== adminGeneration && hasAdminSession()) { state.message = 'subscriberSaveFailed'; state.error = true; }
+        renderSubscribers();
+      }
+    }
+  }
+  async function saveSubscriberStatus(item, draft, rowId) {
+    if (!hasAdminSession() || subscriberMutationBusy() || view.subscribersLoading || view.subscribersUnavailable ||
+      subscriberLocked(item) || !['pending', 'confirmed', 'suppressed'].includes(draft.value) || draft.value === item.status) return;
+    if (draft.value === 'confirmed' && !draft.consent) {
+      draft.message = 'subscriberConsentRequired'; draft.error = true;
+      message('subscriber-management-status', draft.message, true); renderSubscribers(rowId); return;
+    }
+    const generation = adminGeneration, key = String(generation) + ':' + item.id;
+    pendingSubscriberActions.add(key); subscriberLoadSequence += 1;
+    draft.message = ''; draft.error = false;
+    renderSubscribers();
+    try {
+      const result = await api('/api/admin/subscribers', {method: 'POST', admin: true,
+        body: {action: 'update_status', id: item.id, status: draft.value, ...(draft.value === 'confirmed' ? {consent: true} : {})}});
+      if (generation !== adminGeneration || subscriberRowDrafts.get(item.id) !== draft) return;
+      if (result?.status !== draft.value) throw errorFor('subscriberSaveFailed');
+      draft.consent = false; draft.message = 'subscriberStatusSaved';
+      message('subscriber-management-status', draft.message);
+      subscriberLoadSequence += 1;
+      const refreshed = await reloadSubscriberList();
+      if (generation !== adminGeneration || subscriberRowDrafts.get(item.id) !== draft) return;
+      if (!refreshed) { draft.message = 'subscriberSavedRefreshFailed'; message('subscriber-management-status', draft.message, true); }
+    } catch (error) {
+      if (error.stale || generation !== adminGeneration || subscriberRowDrafts.get(item.id) !== draft) return;
+      draft.message = subscriberErrorKey(error); draft.error = true;
+      message('subscriber-management-status', draft.message, true);
+    } finally {
+      pendingSubscriberActions.delete(key);
+      if (subscriberRowDrafts.get(item.id) === draft) {
+        if (generation !== adminGeneration && hasAdminSession()) {
+          draft.message = 'subscriberSaveFailed'; draft.error = true;
+          message('subscriber-management-status', draft.message, true);
+        }
+        renderSubscribers(generation === adminGeneration ? rowId : '');
+      }
+    }
+  }
+  function renderSubscribers(focusId = '') {
     renderCapacityNotice();
+    renderSubscriberAdd();
     const tbody = $('subscribers-body');
     if (!tbody) return;
     tbody.replaceChildren();
@@ -1408,6 +1604,8 @@
     }
     for (const item of items) {
       const row = document.createElement('tr');
+      const rowId = 'subscriber-row-' + encodeURIComponent(String(item.id));
+      row.id = rowId; row.tabIndex = -1; row.className = 'subscriber-row';
       const email = document.createElement('td');
       email.textContent = item.email || '—';
       const state = document.createElement('td');
@@ -1416,34 +1614,58 @@
       badge.textContent = t(STATE_KEYS[item.status] || 'stateUnknown');
       state.append(badge);
       const action = document.createElement('td');
-      if (!['suppressed', 'unsubscribed'].includes(item.status)) {
-        const button = document.createElement('button');
-        button.className = 'table-button';
-        button.type = 'button';
-        button.textContent = t('unsubscribeAction');
-        const generation = adminGeneration;
-        const actionKey = String(generation) + ':' + item.id;
-        button.disabled = pendingSubscriberActions.has(actionKey);
-        button.addEventListener('click', async () => {
-          if (pendingSubscriberActions.has(actionKey)) return;
-          pendingSubscriberActions.add(actionKey);
-          button.disabled = true;
-          try {
-            await api('/api/admin/subscribers', {method: 'POST', admin: true, body: {id: item.id, action: 'suppress'}});
-            await refreshAdmin();
-          } catch (error) {
-            if (error.stale) return;
-            showError('action-status', error);
-            button.disabled = false;
-          } finally {
-            pendingSubscriberActions.delete(actionKey);
-            if (generation === adminGeneration) renderSubscribers();
-          }
+      if (!subscriberLocked(item)) {
+        let draft = subscriberRowDrafts.get(item.id);
+        if (!draft) {
+          draft = {value: item.status, original: item.status, consent: false, message: '', error: false};
+          subscriberRowDrafts.set(item.id, draft);
+        } else {
+          if (draft.value === draft.original && draft.original !== item.status) { draft.value = item.status; draft.consent = false; }
+          draft.original = item.status;
+        }
+        const select = document.createElement('select');
+        select.id = rowId + '-status'; select.className = 'subscriber-status-select';
+        select.setAttribute('aria-label', t('subscriberStatusFor', {email: item.email || '—'}));
+        const values = item.status === 'seeded' ? ['seeded', 'pending', 'confirmed', 'suppressed'] : ['pending', 'confirmed', 'suppressed'];
+        for (const value of values) {
+          const option = document.createElement('option'); option.value = value;
+          option.textContent = t(STATE_KEYS[value]); select.append(option);
+        }
+        select.value = draft.value; select.disabled = subscriberMutationBusy();
+        const feedback = document.createElement('span'); feedback.id = rowId + '-feedback';
+        feedback.className = 'subscriber-row-feedback' + (draft.error ? ' error' : '');
+        feedback.textContent = draft.message ? t(draft.message) : draft.value !== item.status ? t('subscriberUnsaved') : '';
+        select.setAttribute('aria-describedby', feedback.id);
+        select.addEventListener('change', () => {
+          draft.value = select.value; draft.consent = false; draft.message = ''; draft.error = false;
+          renderSubscribers(select.id);
         });
-        action.append(button);
+        state.replaceChildren(select);
+        if (draft.value === 'confirmed' && draft.value !== item.status) {
+          const label = document.createElement('label'); label.className = 'subscriber-consent subscriber-row-consent';
+          const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.id = rowId + '-consent';
+          checkbox.checked = draft.consent; checkbox.disabled = subscriberMutationBusy();
+          checkbox.setAttribute('aria-label', t('subscriberConsentFor', {email: item.email || '—'}));
+          const wording = document.createElement('span'); wording.textContent = t('subscriberRowConsent');
+          checkbox.addEventListener('change', () => { draft.consent = checkbox.checked; renderSubscribers(checkbox.id); });
+          label.append(checkbox, wording); state.append(label);
+        }
+        const button = document.createElement('button');
+        button.className = 'button secondary subscriber-save';
+        button.type = 'button';
+        button.textContent = t(pendingSubscriberActions.has(String(adminGeneration) + ':' + item.id) ? 'subscriberSaving' : 'subscriberSave');
+        button.setAttribute('aria-label', t('subscriberSaveFor', {email: item.email || '—'}));
+        button.setAttribute('aria-describedby', feedback.id);
+        button.disabled = subscriberMutationBusy() || draft.value === item.status ||
+          !['pending', 'confirmed', 'suppressed'].includes(draft.value) || (draft.value === 'confirmed' && !draft.consent);
+        button.addEventListener('click', () => saveSubscriberStatus(item, draft, rowId));
+        action.append(button, feedback);
+      } else {
+        const note = document.createElement('span'); note.className = 'small muted'; note.textContent = t('subscriberLocked'); action.append(note);
       }
       row.append(email, state, action); tbody.append(row);
     }
+    if (focusId) $(focusId)?.focus({preventScroll: true});
   }
   function deliveryCount(value) {
     return Number.isSafeInteger(value) && value >= 0 ? String(value) : '—';
@@ -1737,19 +1959,24 @@
       throw error;
     }
   }
-  async function loadAdminSubscribers(generation, sequence) {
+  async function loadAdminSubscribers(generation) {
+    const sequence = ++subscriberLoadSequence;
+    const current = () => generation === adminGeneration && sequence === subscriberLoadSequence && hasAdminSession();
     try {
       const list = await api('/api/admin/subscribers', {admin: true});
-      if (!isCurrentAdminRefresh(generation, sequence)) return;
-      view.subscribers = Array.isArray(list.subscribers) ? list.subscribers : [];
+      if (!current()) return false;
+      if (!list || !Array.isArray(list.subscribers)) throw errorFor('subscribersUnavailable');
+      view.subscribers = list.subscribers;
       view.subscribersUnavailable = false;
+      return true;
     } catch (error) {
-      if (!isCurrentAdminRefresh(generation, sequence)) return;
+      if (!current()) return false;
       view.subscribers = [];
       view.subscribersUnavailable = true;
       if (error.status !== 503) throw error;
+      return false;
     } finally {
-      if (isCurrentAdminRefresh(generation, sequence)) {
+      if (current()) {
         view.subscribersLoading = false;
         renderSubscribers();
         renderAdminStatus();
@@ -1765,7 +1992,7 @@
     renderAdminStatus();
     renderSubscribers();
     const status = loadAdminStatus(generation, sequence);
-    const subscribers = loadAdminSubscribers(generation, sequence);
+    const subscribers = loadAdminSubscribers(generation);
     loadDeliveryReport();
     loadMoomooSettings();
     await Promise.all([status, subscribers]);
@@ -1794,6 +2021,24 @@
     }
   }
   function adminPage() {
+    $('subscriber-emails').addEventListener('input', event => {
+      if (subscriberMutationBusy()) return;
+      subscriberAdd.emails = event.target.value;
+      subscriberAdd.consent = false; subscriberAdd.message = ''; subscriberAdd.error = false;
+      renderSubscriberAdd();
+    });
+    $('subscriber-add-status-choice').addEventListener('change', event => {
+      if (subscriberMutationBusy()) return;
+      subscriberAdd.status = event.target.value;
+      subscriberAdd.consent = false; subscriberAdd.message = ''; subscriberAdd.error = false;
+      renderSubscriberAdd();
+    });
+    $('subscriber-add-consent').addEventListener('change', event => {
+      if (subscriberMutationBusy()) return;
+      subscriberAdd.consent = event.target.checked; subscriberAdd.message = ''; subscriberAdd.error = false;
+      renderSubscriberAdd();
+    });
+    $('subscriber-add-form').addEventListener('submit', event => { event.preventDefault(); addSubscribers(); });
     $('admin-login-email').addEventListener('input', event => {
       if (emailLogin.requestBusy || emailLogin.verifyBusy || recoveryLoginBusy || logoutBusy || adminSessionRestoring) return;
       if (emailLogin.email !== event.target.value && emailLogin.challengeId) {

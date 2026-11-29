@@ -16,7 +16,8 @@ from urllib.parse import parse_qs, urlsplit
 from levyquant import subscription_mail
 from levyquant.smtp_delivery import DeliveryError, DeliveryUncertain, prepare_message
 from levyquant.state_store import LocalStateStore, StateConflict, StateError
-from levyquant.subscriptions import (REGISTRY_PATH, REPOSITORY, SubscriptionError, SubscriptionService, service_from_env,
+from levyquant.subscriptions import (REGISTRY_PATH, REPOSITORY, SubscriptionError, SubscriptionManagementError,
+                                     SubscriptionService, service_from_env,
                                      validate_email, validate_public_base_url)
 
 
@@ -63,7 +64,7 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(self.service.delivery_recipients([], ["internal@example.org"]),
                          ["internal@example.org", "reader@example.org"])
         rows = self.service.list_subscribers()
-        self.assertEqual(set(rows[0]), {"id", "email", "status", "created_at", "confirmed_at"})
+        self.assertEqual(set(rows[0]), {"id", "email", "status", "created_at", "confirmed_at", "status_locked"})
         self.assertFalse(self.service.request_signup("reader@example.org")["queued"])
 
     def test_unsubscribe_and_suppression_remove_external_but_never_required_internal(self):
@@ -442,6 +443,224 @@ class ConfirmationWorkerTests(unittest.TestCase):
         with patch("levyquant.subscription_mail.run", side_effect=RuntimeError("reader@example.org private-token https://private.example.org")), redirect_stdout(output):
             self.assertEqual(subscription_mail.main(), 1)
         self.assertEqual(json.loads(output.getvalue()), {"status": "failed", "error_type": "RuntimeError"})
+
+
+class SubscriberManagementTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.store = LocalStateStore(Path(temporary.name))
+        self.now = NOW
+        self.service = SubscriptionService(self.store, KEY, BASE, now=lambda: self.now)
+
+    def row(self, email):
+        return next(record for record in self.service.list_subscribers() if record["email"] == email)
+
+    def assert_code(self, code, function, *args, **kwargs):
+        with self.assertRaises(SubscriptionManagementError) as caught:
+            function(*args, **kwargs)
+        self.assertEqual(caught.exception.code, code)
+        self.assertNotIn("@", str(caught.exception))
+
+    def test_batch_is_normalized_deduplicated_and_one_write_without_mail(self):
+        with patch.object(self.store, "save", wraps=self.store.save) as save:
+            result = self.service.admin_add_subscribers(
+                [" READER@EXAMPLE.ORG ", "reader@example.org", "other@example.org"], "pending")
+            self.assertEqual(result, {"added": 2, "skipped": 1})
+            self.assertEqual(save.call_count, 1)
+        self.assertEqual(self.service.pending_confirmations(), [])
+        for row in self.service.list_subscribers():
+            self.assertFalse(row["status_locked"])
+            self.assertEqual(row["status"], "pending")
+            self.assertIsNone(self.service.claim_confirmation(row["id"]))
+            self.assertEqual(self.service.delivery_recipient_kind(row["email"], []), "blocked")
+        single = self.service.admin_add_subscribers(["single@example.org"], "confirmed", consent=True)
+        self.assertEqual(single, {"added": 1, "skipped": 0})
+        self.assertEqual(self.service.delivery_recipient_kind("single@example.org", []), "confirmed")
+        self.assertEqual(self.service.pending_confirmations(), [])
+        self.assertEqual(self.store.load(REGISTRY_PATH)["limits"]["count"], 0)
+
+    def test_import_and_status_changes_never_create_confirmation_worker_messages(self):
+        self.service.admin_add_subscribers(["pending@example.org"], "pending")
+        self.service.admin_add_subscribers(["consented@example.org"], "confirmed", consent=True)
+        self.service.admin_update_status(self.row("consented@example.org")["id"], "pending")
+        environment = {"SUBSCRIPTIONS_ENABLED": "true", "GITHUB_REPOSITORY": REPOSITORY,
+                       "SMTP_USERNAME": "sender@example.org", "SMTP_APP_PASSWORD": "offline-password"}
+        transport = Mock()
+        with patch("levyquant.subscription_mail.service_from_env") as remote:
+            result = subscription_mail.run(environment, service=self.service, transport=transport)
+        self.assertEqual(result["accepted"], 0)
+        transport.assert_not_called()
+        remote.assert_not_called()
+
+    def test_only_explicit_administrator_pending_can_lack_public_confirmation(self):
+        self.service.admin_add_subscribers(["pending@example.org"], "pending")
+        registry = self.store.load(REGISTRY_PATH)
+        record = next(iter(registry["records"].values()))
+        self.assertIsNone(record["confirmation"])
+        record.pop("admin_pending")
+        self.store.save(REGISTRY_PATH, registry)
+        with self.assertRaises(StateError):
+            self.service.list_subscribers()
+
+    def test_invalid_batch_and_missing_consent_fail_before_reading_or_writing_state(self):
+        requests = [([], "pending", {}), (["valid@example.org", "bad"], "pending", {}),
+                    (["valid@example.org"] * 101, "pending", {}), ("reader@example.org", "pending", {}),
+                    (["valid@example.org"], "confirmed", {}), (["valid@example.org"], "confirmed", {"consent": 1}),
+                    (["valid@example.org"], "seeded", {}), (["valid@example.org"], "pending", {"internal": ["bad"]})]
+        with patch.object(self.store, "load") as load, patch.object(self.store, "save") as save:
+            for emails, status, options in requests:
+                with self.subTest(status=status, options=options):
+                    self.assert_code("invalid_request", self.service.admin_add_subscribers, emails, status, **options)
+            load.assert_not_called()
+            save.assert_not_called()
+
+    def test_existing_and_opted_out_addresses_skip_without_reactivation_or_new_tokens(self):
+        self.service.delivery_recipients(["legacy@example.org", "opted@example.org"], ["internal@example.org"])
+        params = parse_qs(urlsplit(self.service.unsubscribe_url("opted@example.org")).query)
+        self.service.unsubscribe(params["id"][0], params["token"][0])
+        before = deepcopy(self.store.load(REGISTRY_PATH))
+        result = self.service.admin_add_subscribers(
+            ["LEGACY@example.org", "opted@example.org", "internal@example.org", "fresh@example.org", "FRESH@example.org"],
+            "confirmed", consent=True, internal=["INTERNAL@example.org"])
+        self.assertEqual(result, {"added": 1, "skipped": 4})
+        current = self.store.load(REGISTRY_PATH)
+        for identifier, record in before["records"].items():
+            self.assertEqual(current["records"][identifier], record)
+        self.assertEqual(self.service.delivery_recipients(["opted@example.org"], ["internal@example.org"]),
+                         ["internal@example.org", "fresh@example.org"])
+
+    def test_admin_pending_blocks_legacy_until_fresh_public_confirmation(self):
+        legacy = "legacy@example.org"
+        self.service.delivery_recipients([legacy], ["internal@example.org"])
+        identifier = self.row(legacy)["id"]
+        old_nonce = self.store.load(REGISTRY_PATH)["records"][identifier]["unsubscribe_nonce"]
+        self.assertEqual(self.service.admin_update_status(identifier, "pending"), {"status": "pending"})
+        self.assertEqual(self.service.pending_confirmations(), [])
+        self.assertEqual(self.service.delivery_recipients([legacy], ["internal@example.org"]), ["internal@example.org"])
+        self.assertFalse(self.service.is_delivery_allowed(legacy, ["internal@example.org"]))
+        self.assertEqual(self.service.delivery_recipient_kind(legacy, []), "blocked")
+        self.assertEqual(self.store.load(REGISTRY_PATH)["records"][identifier]["unsubscribe_nonce"], old_nonce)
+        self.assertTrue(self.service.request_signup(legacy)["queued"])
+        self.assertEqual(self.service.delivery_recipients([legacy], ["internal@example.org"]), ["internal@example.org"])
+        claimed = self.service.claim_confirmation(identifier)
+        query = parse_qs(urlsplit(claimed["url"]).query)
+        self.service.mark_confirmation(identifier, "accepted", reservation_id=claimed["reservation_id"])
+        self.assertEqual(self.service.confirm(identifier, query["token"][0]), {"status": "confirmed"})
+        self.assertEqual(self.service.delivery_recipients([legacy], ["internal@example.org"]),
+                         ["internal@example.org", legacy])
+
+    def test_demoting_confirmed_invalidates_old_confirmation_but_keeps_safe_mail_audit(self):
+        self.service.request_signup("reader@example.org")
+        identifier = self.row("reader@example.org")["id"]
+        claimed = self.service.claim_confirmation(identifier)
+        query = parse_qs(urlsplit(claimed["url"]).query)
+        self.service.mark_confirmation(identifier, "accepted", reservation_id=claimed["reservation_id"], smtp_code=250)
+        self.service.confirm(identifier, query["token"][0])
+        self.service.admin_update_status(identifier, "pending")
+        self.assertEqual(self.service.confirm(identifier, query["token"][0]), {"status": "invalid_or_expired"})
+        record = self.store.load(REGISTRY_PATH)["records"][identifier]
+        self.assertIsNone(record["confirmation"])
+        self.assertEqual(record["previous_confirmation_delivery"]["status"], "accepted")
+        self.assertNotIn("nonce", record["previous_confirmation_delivery"])
+        self.assertEqual(self.service.pending_confirmations(), [])
+
+    def test_opt_out_and_ambiguous_smtp_lock_activation_but_suppression_preserves_receipt(self):
+        for index, outcome in enumerate(("reserved", "uncertain", "unsubscribed")):
+            address = f"locked{index}@example.org"
+            self.service.request_signup(address)
+            identifier = self.row(address)["id"]
+            claim = self.service.claim_confirmation(identifier)
+            if outcome == "uncertain":
+                self.service.mark_confirmation(identifier, "uncertain", reservation_id=claim["reservation_id"])
+            if outcome == "unsubscribed":
+                params = parse_qs(urlsplit(self.service.unsubscribe_url(address)).query)
+                self.service.unsubscribe(identifier, params["token"][0])
+            self.assertTrue(self.row(address)["status_locked"])
+            for status in ("pending", "confirmed"):
+                self.assert_code("subscriber_status_conflict", self.service.admin_update_status,
+                                 identifier, status, consent=True)
+            self.assertEqual(self.service.admin_update_status(identifier, "suppressed"), {"status": "suppressed"})
+            if outcome == "reserved":
+                self.service.mark_confirmation(identifier, "accepted", reservation_id=claim["reservation_id"])
+            self.assertIsNone(self.service.claim_confirmation(identifier))
+            self.assertEqual(self.service.delivery_recipient_kind(address, []), "blocked")
+            self.assert_code("subscriber_status_conflict", self.service.admin_update_status,
+                             identifier, "confirmed", consent=True)
+
+    def test_fixed_internal_records_are_immutable_and_delivery_remains_independent(self):
+        self.service.delivery_recipients(["internal@example.org"], ["other@example.org"])
+        identifier = self.row("internal@example.org")["id"]
+        for status in ("pending", "confirmed", "suppressed"):
+            self.assert_code("subscriber_status_conflict", self.service.admin_update_status,
+                             identifier, status, consent=True, internal=["INTERNAL@example.org"])
+        self.assert_code("subscriber_status_conflict", self.service.admin_suppress,
+                         identifier, internal=["internal@example.org"])
+        self.assertTrue(self.service.list_subscribers(internal=["internal@example.org"])[0]["status_locked"])
+        self.assertEqual(self.service.delivery_recipient_kind("internal@example.org", ["INTERNAL@example.org"]), "internal")
+        self.assertEqual(self.service.admin_suppress("missing"), {"status": "not_found"})
+        self.assert_code("subscriber_not_found", self.service.admin_update_status, "missing", "pending")
+        self.assert_code("subscriber_not_found", self.service.admin_update_status, "x" * 24, "pending")
+
+    def test_capacity_failure_is_atomic_and_does_not_raise_delivery_limit(self):
+        registry = self.service._load()
+        for index in range(89):
+            record = self.service._new_record(f"confirmed{index}@example.org", NOW, status="confirmed")
+            record["confirmed_at"] = NOW.isoformat()
+            registry["records"][record["id"]] = record
+        self.store.save(REGISTRY_PATH, registry)
+        before = deepcopy(self.store.load(REGISTRY_PATH))
+        self.assert_code("subscriber_capacity", self.service.admin_add_subscribers,
+                         ["first@example.org", "second@example.org"], "confirmed", consent=True)
+        self.assertEqual(self.store.load(REGISTRY_PATH), before)
+        self.service.admin_add_subscribers(["first@example.org"], "confirmed", consent=True)
+        self.service.admin_add_subscribers(["later@example.org"], "pending")
+        self.assert_code("subscriber_capacity", self.service.admin_update_status,
+                         self.row("later@example.org")["id"], "confirmed", consent=True)
+        with self.assertRaises(SubscriptionError):
+            self.service.delivery_recipients([f"legacy{i}@example.org" for i in range(11)], ["internal@example.org"])
+        with patch("levyquant.subscriptions.MAX_RECORDS", len(self.service.list_subscribers())):
+            self.assert_code("subscriber_capacity", self.service.admin_add_subscribers, ["overflow@example.org"], "pending")
+
+    def test_cas_retry_reloads_and_preserves_concurrent_opt_out(self):
+        self.service.delivery_recipients(["legacy@example.org"], ["internal@example.org"])
+        original_save = self.store.save
+        calls = []
+        def conflict_once(path, registry):
+            calls.append(path)
+            if len(calls) == 1:
+                current = self.store.load(path)
+                record = next(iter(current["records"].values()))
+                record.update(status="unsubscribed", opted_out=True)
+                original_save(path, current)
+                raise StateConflict("offline conflict")
+            original_save(path, registry)
+        with patch.object(self.store, "save", side_effect=conflict_once):
+            self.assertEqual(self.service.admin_add_subscribers(
+                ["legacy@example.org", "fresh@example.org"], "confirmed", consent=True), {"added": 1, "skipped": 1})
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(self.row("legacy@example.org")["status"], "unsubscribed")
+        self.assertEqual(self.row("fresh@example.org")["status"], "confirmed")
+        with patch.object(self.store, "save", side_effect=StateConflict("offline conflict")) as save:
+            with self.assertRaises(StateConflict):
+                self.service.admin_add_subscribers(["never@example.org"], "pending")
+            self.assertEqual(save.call_count, 3)
+        self.assertNotIn("never@example.org", {row["email"] for row in self.service.list_subscribers()})
+
+    def test_status_retry_cannot_overwrite_concurrent_opt_out(self):
+        self.service.admin_add_subscribers(["reader@example.org"], "pending")
+        identifier = self.row("reader@example.org")["id"]
+        original_save = self.store.save
+        def concurrent_optout(path, registry):
+            current = self.store.load(path)
+            current["records"][identifier].update(status="unsubscribed", opted_out=True)
+            original_save(path, current)
+            raise StateConflict("offline conflict")
+        with patch.object(self.store, "save", side_effect=concurrent_optout) as save:
+            self.assert_code("subscriber_status_conflict", self.service.admin_update_status,
+                             identifier, "confirmed", consent=True)
+        self.assertEqual(save.call_count, 1)
+        self.assertEqual(self.row("reader@example.org")["status"], "unsubscribed")
 
 
 if __name__ == "__main__":

@@ -307,3 +307,30 @@ html[lang="zh-CN"] .inside-grid h3{letter-spacing:.04em}
 .signup-card #signup-button{margin-top:16px}
 .framed-notice{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:22px;border-left:4px solid var(--brass,#d9822b)}.framed-notice p{margin:0;max-width:60ch;font-size:14px;line-height:1.6}.framed-notice .button{flex-shrink:0}
 .capacity-notice{margin-top:12px;border-left:4px solid #d9822b;background:#fff6e8;color:#5a3a12;line-height:1.7}.capacity-notice.critical{border-left-color:#b4432f;background:#fdecea;color:#7a2216;font-weight:600}
+
+/* Private subscriber management only. */
+body[data-page="admin"] .subscriber-card{min-width:0;max-width:100%}
+body[data-page="admin"] .subscriber-table-scroll{max-width:100%;min-width:0;overflow:auto}
+body[data-page="admin"] .subscriber-table{min-width:660px;table-layout:fixed}
+body[data-page="admin"] .subscriber-table th:first-child{width:36%}
+body[data-page="admin"] .subscriber-table th:nth-child(2){width:38%}
+body[data-page="admin"] .subscriber-table td{vertical-align:top;overflow-wrap:anywhere}
+body[data-page="admin"] .subscriber-table td:last-child{min-width:140px}
+body[data-page="admin"] .subscriber-row:focus{outline:2px solid var(--green);outline-offset:-2px}
+body[data-page="admin"] .subscriber-status-select,body[data-page="admin"] .subscriber-add-form select,body[data-page="admin"] .subscriber-add-form textarea{display:block;width:100%;min-width:0;max-width:100%;padding:10px 12px;border:1px solid var(--field-line);border-radius:3px;background:var(--field);color:var(--ink);font:inherit;font-size:13px;line-height:1.6}
+body[data-page="admin"] .subscriber-add-form textarea{resize:vertical;min-height:105px}
+body[data-page="admin"] .subscriber-status-select:focus,body[data-page="admin"] .subscriber-add-form select:focus,body[data-page="admin"] .subscriber-add-form textarea:focus,body[data-page="admin"] .subscriber-table-scroll:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+body[data-page="admin"] .subscriber-add-form textarea[aria-invalid="true"]{border-color:#a73f32}
+body[data-page="admin"] .subscriber-save{padding:9px 13px;font-size:12px}
+body[data-page="admin"] .subscriber-row-feedback{display:block;margin-top:8px;font-size:11px;line-height:1.6;color:var(--muted)}
+body[data-page="admin"] .subscriber-row-feedback.error{color:#a73f32}
+body[data-page="admin"] .subscriber-feedback:empty{display:none}
+body[data-page="admin"] .subscriber-add-form{border-top:1px solid var(--line);padding-top:22px;margin-top:22px;max-width:760px}
+body[data-page="admin"] .subscriber-add-form h3{font:600 19px/1.4 var(--sans);margin-bottom:16px}
+body[data-page="admin"] .subscriber-add-form label{font-size:12px}
+body[data-page="admin"] .subscriber-add-controls{display:grid;grid-template-columns:minmax(180px,1fr) auto;align-items:end;gap:16px;margin-top:16px}
+body[data-page="admin"] .subscriber-consent{display:flex;align-items:flex-start;gap:9px;margin-top:14px;font-size:12px;font-weight:400;line-height:1.7}
+body[data-page="admin"] .subscriber-consent input{flex-shrink:0;margin:4px 0 0;accent-color:var(--green)}
+body[data-page="admin"] .subscriber-row-consent{font-size:11px;margin-bottom:0}
+body[data-page="admin"] .subscriber-add-note{margin:15px 0 0}
+@media(max-width:520px){body[data-page="admin"] .subscriber-add-controls{grid-template-columns:minmax(0,1fr);gap:12px}body[data-page="admin"] .subscriber-add-controls .button{width:100%}body[data-page="admin"] .subscriber-table{min-width:620px}}

@@ -557,6 +557,34 @@ class AppTests(unittest.TestCase):
         self.assert_error(401, lambda: self.request("GET", "/api/admin/subscribers", authorization=None))
         self.assertEqual(self.service_factory.call_count, before)
 
+    def test_subscriber_admin_import_and_status_change_do_not_dispatch_email(self):
+        self.app = self.make_app({**ENV, "DIGEST_INTERNAL_RECIPIENTS": "internal@example.org"})
+        self.service.admin_add_subscribers.return_value = {"added": 1, "skipped": 1}
+        self.service.admin_update_status.return_value = {"status": "confirmed"}
+        path = "/api/admin/subscribers"
+        emails = ["reader@example.org", "internal@example.org"]
+        add = {"action": "add", "emails": emails, "status": "pending"}
+        self.assert_error(401, lambda: self.request("POST", path, add, authorization=None))
+        self.service_factory.assert_not_called()
+        self.assertEqual(self.request("POST", path, add), (200, {"added": 1, "skipped": 1}))
+        self.service.admin_add_subscribers.assert_called_once_with(
+            emails, "pending", consent=False, internal=["internal@example.org"])
+
+        update = {"action": "update_status", "id": "a" * 24, "status": "confirmed", "consent": True}
+        self.assertEqual(self.request("POST", path, update), (200, {"status": "confirmed"}))
+        self.service.admin_update_status.assert_called_once_with(
+            update["id"], "confirmed", consent=True, internal=["internal@example.org"])
+        self.assert_error(400, lambda: self.request("POST", path, {**update, "consent": "true"}))
+        self.github.assert_not_called()
+
+    def test_subscriber_admin_conflict_returns_safe_error_code(self):
+        self.service.admin_update_status.side_effect = space_app.SubscriptionManagementError(
+            "subscriber_status_conflict")
+        with self.assertRaises(space_app.AppError) as caught:
+            self.request("POST", "/api/admin/subscribers",
+                         {"action": "update_status", "id": "a" * 24, "status": "confirmed", "consent": True})
+        self.assertEqual((caught.exception.status, caught.exception.code), (409, "subscriber_status_conflict"))
+
     def test_publish_reloads_before_bounded_cas_retry(self):
         self.app._preview_state = {"status": "ready", "preview": deepcopy(PREVIEW)}
         self.app._generated_preview = deepcopy(PREVIEW)
@@ -878,6 +906,20 @@ class HttpBoundaryTests(unittest.TestCase):
                 status, _, _ = self.request("POST", "/api/subscribe", body, headers)
                 self.assertEqual(status, expected)
         self.app._subscription_factory.assert_not_called()
+
+    def test_only_authenticated_subscriber_admin_imports_can_read_a_larger_json_body(self):
+        emails = [("reader" + str(i)) + "@" + "a" * 48 + ".example.org" for i in range(100)]
+        batch = json.dumps({"action": "add", "emails": emails, "status": "pending"})
+        self.assertGreater(len(batch), space_app.MAX_BODY_BYTES)
+        self.service.admin_add_subscribers.return_value = {"added": 100, "skipped": 0}
+        headers = {"Content-Type": "application/json"}
+        path = "/api/admin/subscribers"
+        self.assertEqual(self.request("POST", path, batch, headers)[0], 401)
+        self.assertEqual(self.request("POST", "/api/subscribe", batch, headers)[0], 413)
+        self.service.admin_add_subscribers.assert_not_called()
+        status, _, body = self.request("POST", path, batch, {**headers, "Authorization": AUTH})
+        self.assertEqual((status, json.loads(body)), (200, {"added": 100, "skipped": 0}))
+        self.service.admin_add_subscribers.assert_called_once_with(emails, "pending", consent=False, internal=[])
 
     def test_api_query_tokens_not_accepted_as_admin_auth_or_subscription_action(self):
         status, _, body = self.request("GET", "/api/admin/status?token=" + TOKEN)

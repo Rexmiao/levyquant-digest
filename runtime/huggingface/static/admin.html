@@ -74,7 +74,27 @@
         </div>
       </section>
       <div class="admin-grid">
-        <section class="edition-card subscriber-card"><div class="section-top"><p class="eyebrow" data-i18n="adminSubscribersEyebrow">SUBSCRIBERS</p><span id="subscriber-count" class="quiet"></span></div><h2 data-i18n="adminSubscribersTitle">Subscriber list</h2><p class="small muted" data-i18n="adminSubscribersCopy">Public subscribers must confirm their email. Fixed internal recipients remain in a separate GitHub list.</p><div class="table-scroll"><table><thead><tr><th data-i18n="adminEmailColumn">Email</th><th data-i18n="adminStatusColumn">Status</th><th data-i18n="adminActionColumn">Manage</th></tr></thead><tbody id="subscribers-body"></tbody></table></div></section>
+        <section class="edition-card subscriber-card">
+          <div class="section-top"><p class="eyebrow" data-i18n="adminSubscribersEyebrow">SUBSCRIBERS</p><span id="subscriber-count" class="quiet"></span></div>
+          <h2 data-i18n="adminSubscribersTitle">Subscriber list</h2>
+          <p class="small muted" data-i18n="adminSubscribersCopy">Public signups confirm by email. Administrators may confirm a recipient only with their prior consent. Fixed internal recipients remain on a separate protected list.</p>
+          <div class="table-scroll subscriber-table-scroll" role="region" tabindex="0" aria-label="Subscriber list and status controls" data-i18n-aria-label="subscriberTableLabel"><table class="subscriber-table"><thead><tr><th scope="col" data-i18n="adminEmailColumn">Email</th><th scope="col" data-i18n="adminStatusColumn">Status</th><th scope="col" data-i18n="adminActionColumn">Manage</th></tr></thead><tbody id="subscribers-body"></tbody></table></div>
+          <p id="subscriber-management-status" class="form-status subscriber-feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+          <p class="small muted" data-i18n="subscriberStatusHelp">Changes take effect only after Save. Opted-out or protected records cannot be reactivated here.</p>
+          <form id="subscriber-add-form" class="subscriber-add-form" novalidate>
+            <h3 data-i18n="subscriberAddTitle">Add subscribers</h3>
+            <label for="subscriber-emails" data-i18n="subscriberEmailsLabel">Email address or list</label>
+            <textarea id="subscriber-emails" rows="4" maxlength="30000" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="reader@example.com&#10;another@example.com" data-i18n-placeholder="subscriberEmailsPlaceholder" aria-describedby="subscriber-emails-help subscriber-add-status"></textarea>
+            <p id="subscriber-emails-help" class="small muted" data-i18n="subscriberEmailsHelp">Enter 1–100 addresses, separated by lines, spaces, commas or semicolons. Chinese punctuation is also accepted.</p>
+            <div class="subscriber-add-controls">
+              <div><label for="subscriber-add-status-choice" data-i18n="subscriberInitialStatus">Initial status</label><select id="subscriber-add-status-choice"><option value="pending" data-i18n="statePending">Pending confirmation</option><option value="confirmed" data-i18n="stateConfirmed">Confirmed</option></select></div>
+              <button id="subscriber-add-button" class="button primary" type="submit" data-i18n="subscriberAddButton" disabled>Add subscribers</button>
+            </div>
+            <label id="subscriber-add-consent-label" class="subscriber-consent" hidden><input id="subscriber-add-consent" type="checkbox" aria-describedby="subscriber-add-status"><span data-i18n="subscriberConsent">I confirm that every address above has already agreed to receive Lévy Quant emails.</span></label>
+            <p class="small muted subscriber-add-note" data-i18n="subscriberAddHelp">This action sends no email. Pending entries do not receive the briefing. Existing addresses and fixed internal recipients are skipped.</p>
+            <p id="subscriber-add-status" class="form-status subscriber-feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+          </form>
+        </section>
       </div>
       <section id="delivery-report-panel" class="edition-card delivery-card" aria-labelledby="delivery-report-title">
         <p class="eyebrow" data-i18n="deliveryEyebrow">FORMAL DAILY EDITIONS</p>
