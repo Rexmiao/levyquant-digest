@@ -39,6 +39,16 @@ body[data-page="public"] ::selection,body[data-page="archive"] ::selection{backg
 .language-switcher button{font:500 12px/1.3 var(--mono);letter-spacing:.04em;color:var(--muted);min-height:28px;padding:4px 9px;border-radius:1px}
 .language-switcher button:hover{background:var(--tint);color:var(--ink)}
 .language-switcher button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+/* Language slider: EN on the left, 中 on the right; the active side is highlighted. */
+.language-switcher .language-switch{display:inline-flex;align-items:center;gap:7px;min-height:28px;padding:4px 9px;border:0;background:transparent;font:500 12px/1 var(--mono);letter-spacing:.04em;color:var(--muted)}
+.language-switcher .language-switch:hover{background:var(--tint);color:var(--muted)}
+.language-switcher .language-switch:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.language-switch .ls-opt{transition:color .2s}
+.language-switch[aria-checked="false"] .ls-en,.language-switch[aria-checked="true"] .ls-zh{color:var(--ink);font-weight:700}
+.language-switch .ls-track{position:relative;display:inline-block;width:28px;height:16px;border-radius:999px;border:1px solid var(--line);background:var(--tint)}
+.language-switch .ls-thumb{position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--ink);transition:transform .2s}
+.language-switch[aria-checked="true"] .ls-thumb{transform:translateX(12px)}
+@media(prefers-reduced-motion:reduce){.language-switch .ls-opt,.language-switch .ls-thumb{transition:none}}
 .masthead{text-align:center;padding:30px 0 0}
 .nameplate{display:inline-block;font:400 clamp(52px,8.4vw,96px)/1 var(--serif);letter-spacing:-.035em;color:var(--ink);text-decoration:none}
 .nameplate:hover{color:var(--green)}

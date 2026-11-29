@@ -127,6 +127,7 @@
   "homeSubscribeLink": "Home & Subscribe",
   "languageSwitcher": "Interface language",
   "switchToChinese": "Switch to Chinese",
+  "languageToggle": "Chinese interface",
   "switchToEnglish": "Switch to English",
   "themeSwitcher": "Color theme",
   "themeDay": "Day",
@@ -206,6 +207,7 @@
   "homeSubscribeLink": "首页与订阅",
   "languageSwitcher": "界面语言",
   "switchToChinese": "切换到中文",
+  "languageToggle": "中文界面",
   "switchToEnglish": "切换到英文",
   "themeSwitcher": "页面配色",
   "themeDay": "日间",
@@ -565,10 +567,19 @@
     const value = TEXT[language][key] || TEXT.en[key] || key;
     return value.replace(/\{(\w+)\}/g, (_, name) => String(values[name] == null ? '' : values[name]));
   }
+  // Every new visit opens in English. Chinese lasts only for this tab's visit
+  // (sessionStorage); ?lang=zh opens Chinese for this visit only. The old
+  // permanent localStorage key is cleared on load.
   function preferredLanguage() {
+    try { localStorage.removeItem(LANGUAGE_KEY); } catch { /* Nothing to clear. */ }
+    let query = null;
+    try { query = new URLSearchParams(location.search).get('lang'); } catch { /* No query. */ }
+    if (query === 'en' || query === 'zh') {
+      try { sessionStorage.setItem(LANGUAGE_KEY, query); } catch { /* This page view only. */ }
+      return query;
+    }
     try {
-      const saved = localStorage.getItem(LANGUAGE_KEY);
-      if (saved === 'en' || saved === 'zh') return saved;
+      if (sessionStorage.getItem(LANGUAGE_KEY) === 'zh') return 'zh';
     } catch { /* Language choice also works when browser storage is disabled. */ }
     return 'en';
   }
@@ -582,10 +593,21 @@
         node.setAttribute(attribute, t(node.getAttribute('data-i18n-' + attribute)));
       }
     }
-    for (const button of document.querySelectorAll('[data-language]')) {
-      button.setAttribute('aria-pressed', String(button.getAttribute('data-language') === language));
+    // Slider: EN on the left (unchecked), 中 on the right (checked).
+    for (const toggle of document.querySelectorAll('[data-language-toggle]')) {
+      toggle.setAttribute('aria-checked', String(language === 'zh'));
     }
-    if (save) { try { localStorage.setItem(LANGUAGE_KEY, language); } catch { /* Optional preference only. */ } }
+    if (save) {
+      try { sessionStorage.setItem(LANGUAGE_KEY, language); } catch { /* This page view only. */ }
+      // Drop a ?lang= from the address so a reload keeps the visitor's choice.
+      try {
+        const url = new URL(location.href);
+        if (url.searchParams.has('lang') && history.replaceState) {
+          url.searchParams.delete('lang');
+          history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+        }
+      } catch { /* Address left as is. */ }
+    }
     renderDynamic();
     for (const [id, entry] of currentMessages) paintMessage(id, entry);
   }
@@ -1878,8 +1900,8 @@
     }
     restoreAdminSession();
   }
-  for (const button of document.querySelectorAll('[data-language]')) {
-    button.addEventListener('click', () => setLanguage(button.getAttribute('data-language'), true));
+  for (const toggle of document.querySelectorAll('[data-language-toggle]')) {
+    toggle.addEventListener('click', () => setLanguage(language === 'zh' ? 'en' : 'zh', true));
   }
   // Day is the default for every visitor; Night applies only after the reader chooses it.
   function effectiveTheme() {
