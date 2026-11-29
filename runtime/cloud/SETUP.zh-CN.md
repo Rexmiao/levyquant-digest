@@ -157,3 +157,10 @@ Coverage notice 只保留简短的范围说明、本期实际引用材料的阅�
 新日报被邮件服务器接受后会自动收录；管理员主动公开发布的稿件也会收录。归档按日期保留首次公开版本，因此同日后来发布的修订或正式邮件可能与该版本不同。私人预览不会自动公开。公开接口仅返回未个性化的标题、日期和正文；投递记录、订阅信息和收件人专属链接继续留在加密后台状态中。
 
 历史回填由已认证管理员调用 `POST /api/admin/archive/backfill`，每批最多31个日期，返回游标供下一批使用。它验证已有正式稿与真实接受记录，并可纳入已公开的最新一期；无需重新生成或发送邮件，也不会改写原来的冻结稿。归档快照和日期索引沿用现有加密存储与CAS，写入失败可重试补索引。当前没有自动删除归档的规则。
+
+## 相关项目
+
+- [Lévy Quant 总站](https://levyquant.ai/)：所有项目的入口，其中有[投研](https://levyquant.ai/#invest)一栏。
+- [研究台](https://research.levyquant.ai/)与[财报与行业研究](https://github.com/Rexmiao/equity-research)：只供阅读的研究笔记，已发布条目会出现在本日报预览的“研究”栏。
+- [Alpha Trading Lab](https://github.com/Rexmiao/alpha-trading-lab)：量化研究，见其[研究目录](https://github.com/Rexmiao/alpha-trading-lab/blob/main/docs/research/README.md)。
+- [Lévy Quant 交易系统](https://github.com/Rexmiao/levyquant-trading)：执行项目；本日报不向它提供信号。

@@ -157,3 +157,10 @@ The homepage's "Archive" link leads to `/archive`, where you can pick a month, s
 A new digest is added automatically once the mail server accepts it; editions an administrator explicitly publishes are added too. The archive keeps the first public version for each date, so a later revision or real email on the same day may differ from it. Private previews are never published automatically. The public API returns only non-personalized titles, dates and text; delivery records, subscription data and recipient-specific links stay in the encrypted admin state.
 
 An authenticated administrator backfills history with `POST /api/admin/archive/backfill`, up to 31 dates per batch, with a cursor returned for the next batch. It verifies existing official editions against real acceptance records and may include the latest published edition; it does not regenerate or send email and does not rewrite the original frozen editions. Archive snapshots and the date index reuse the existing encrypted storage and CAS, and a failed write can be retried to complete the index. There is currently no automatic archive deletion rule.
+
+## Related projects
+
+- [Lévy Quant hub](https://levyquant.ai/): all the projects in one place, including its [Investment Research](https://levyquant.ai/#invest) section.
+- [Research Desk](https://research.levyquant.ai/) and [Earnings and Sector Research](https://github.com/Rexmiao/equity-research): research notes for reading only. Their published entries appear in this briefing's preview Research column.
+- [Alpha Trading Lab](https://github.com/Rexmiao/alpha-trading-lab): quantitative research and its [research index](https://github.com/Rexmiao/alpha-trading-lab/blob/main/docs/research/README.md).
+- [Lévy Quant Trading System](https://github.com/Rexmiao/levyquant-trading): the execution project; this briefing sends it no signals.
