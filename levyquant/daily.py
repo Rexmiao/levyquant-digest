@@ -112,6 +112,51 @@ def _briefing_subject(date: str) -> str:
     return f"Lévy Quant Morning Briefing — {months[moment.month - 1]} {moment.day}, {moment.year}"
 
 
+_ANNOUNCEMENT_HOST = re.compile(r"https://(?:[a-z0-9-]+\.)*levyquant\.ai(?:/|$)|https://github\.com/Rexmiao/")
+
+
+def validate_announcements(value) -> None:
+    """One-off notices written by the operator; links stay on Lévy Quant or its GitHub."""
+    if not isinstance(value, list) or len(value) > 20:
+        raise ConfigurationError("Announcements must be a short list")
+    seen = set()
+    for row in value:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str) or row["id"] in seen \
+                or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", row["id"]):
+            raise ConfigurationError("Each announcement needs a distinct id")
+        seen.add(row["id"])
+        try:
+            if CalendarDate.fromisoformat(str(row.get("show_on"))).isoformat() != row.get("show_on"):
+                raise ValueError
+        except ValueError:
+            raise ConfigurationError("Announcement show_on must be YYYY-MM-DD") from None
+        for field, limit in (("title_en", 120), ("title_zh", 120), ("body_en", 800), ("body_zh", 800)):
+            text = row.get(field)
+            if not isinstance(text, str) or not text.strip() or len(text) > limit or any(ord(c) < 32 for c in text):
+                raise ConfigurationError(f"Announcement {field} is missing or too long")
+        links = row.get("links", [])
+        if not isinstance(links, list) or len(links) > 5:
+            raise ConfigurationError("Announcement links must be a short list")
+        for link in links:
+            if (not isinstance(link, dict) or not all(isinstance(link.get(k), str) and link[k].strip()
+                                                      for k in ("label_en", "label_zh", "url"))
+                    or not _ANNOUNCEMENT_HOST.match(link["url"]) or any(c in link["url"] for c in ' "<>\'')):
+                raise ConfigurationError("Announcement links must point to levyquant.ai or the owner's GitHub")
+
+
+def announcements_for(config: dict, date: str, mode: str) -> list[dict]:
+    """Notices dated for this edition. Previews also show the next three days, marked as scheduled."""
+    today = CalendarDate.fromisoformat(date)
+    result = []
+    for row in config.get("announcements", []):
+        day = CalendarDate.fromisoformat(row["show_on"])
+        if day == today:
+            result.append({**row, "scheduled": False})
+        elif mode != "send" and today < day <= today + timedelta(days=3):
+            result.append({**row, "scheduled": True})
+    return result
+
+
 def validate_config(config: dict) -> None:
     if config.get("sender"):
         recipients_from(json.dumps([config["sender"]]))
@@ -123,6 +168,7 @@ def validate_config(config: dict) -> None:
         raise ConfigurationError("The prediction-market setting must be a boolean")
     if type(config.get("coverage_research", False)) is not bool:
         raise ConfigurationError("The coverage-research setting must be a boolean")
+    validate_announcements(config.get("announcements", []))
     if config.get("model") != FREE_MODEL:
         raise ConfigurationError("Model is not the reviewed free-tier candidate; no alternate model will be used")
     for name, minimum, maximum in (("lookback_hours", 1, 168), ("max_items_per_source", 1, 100),
@@ -788,6 +834,10 @@ def _run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_set
             odds = collect_fed_odds(now=now)
             if odds:
                 digest["prediction_markets"] = odds
+        notices_today = announcements_for(config, date, mode)
+        if notices_today:
+            # Operator-written, deterministic; the frozen edition keeps it to one day.
+            digest["announcements"] = notices_today
         if coverage_research.column_enabled(config, mode, environment):
             # Private preview by default; sends need COVERAGE_RESEARCH_SEND=true.
             # Deterministic data only, and a failure never stops the edition.

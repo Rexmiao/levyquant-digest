@@ -82,6 +82,7 @@ _COVERAGE_LABELS = {
         "gaps": "Unavailable today: {names}.",
         "statuses": {"published": "", "candidate": "Candidate finding"},
         "read_on_github": "Read on GitHub",
+        "read_full": "Read the full note",
         "catalogs": "Full research catalogs: ",
         "note_research": "Research records, not investment advice.",
         "note": ("Dates are shown only when an SEC filing record or the company's own announcement states them; "
@@ -103,6 +104,7 @@ _COVERAGE_LABELS = {
         "gaps": "今天读取失败：{names}。",
         "statuses": {"published": "", "candidate": "候选结论"},
         "read_on_github": "在 GitHub 阅读",
+        "read_full": "阅读全文",
         "catalogs": "完整研究目录：",
         "note_research": "研究记录，不构成投资建议。",
         "note": ("只有 SEC 文件记录或公司自己的公告写明的日期才会列出；标题照原文显示。读取时间 {time}。"
@@ -186,6 +188,47 @@ def _render_fed_odds(snapshot: object, language: str) -> tuple[list[str], list[s
     return html_parts, text_parts
 
 
+_ANNOUNCEMENT_LABELS = {
+    "en": {"heading": "NEW AT LÉVY QUANT", "scheduled": "Preview only: scheduled for the {date} edition."},
+    "zh-CN": {"heading": "Lévy Quant 新上线", "scheduled": "仅预览可见：计划在 {date} 那一期刊出。"},
+}
+
+
+def _render_announcements(value: object, language: str) -> tuple[list[str], list[str]]:
+    """Operator-written one-off notices (validated upstream); no model text."""
+    rows = _records(value)
+    if not rows:
+        return [], []
+    labels = _ANNOUNCEMENT_LABELS[language]
+    suffix = "zh" if language == "zh-CN" else "en"
+    html_parts = ['<tr data-digest-block="announcement"><td style="padding:14px 16px;background-color:#f1f5fb;'
+                  'border-left:3px solid #1a3d7c;">'
+                  f'<p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:0.5px;color:#1a3d7c;">'
+                  f'{_html(labels["heading"])}</p>']
+    text_parts = [labels["heading"], "-" * 36]
+    for row in rows:
+        title, body = _text(row.get(f"title_{suffix}")), _text(row.get(f"body_{suffix}"))
+        if not title:
+            continue
+        html_parts.append(f'<p style="margin:0 0 4px;font-size:15px;font-weight:bold;">{_html(title)}</p>'
+                          f'<p style="margin:0 0 6px;font-size:14px;line-height:1.6;">{_html(body)}</p>')
+        text_parts.extend([title, body])
+        links = [(_text(link.get(f"label_{suffix}")), _safe_url(link.get("url"))) for link in _records(row.get("links"))]
+        links = [(label, url) for label, url in links if label and url]
+        if links:
+            html_parts.append('<p style="margin:0 0 4px;font-size:13px;">' + " · ".join(
+                f'<a href="{escape(url, quote=True)}" target="_blank" rel="noopener noreferrer" '
+                f'style="color:#1a73e8;text-decoration:underline;">{_html(label)}</a>' for label, url in links) + '</p>')
+            text_parts.extend(f"{label}: {url}" for label, url in links)
+        if row.get("scheduled") is True:
+            note = labels["scheduled"].format(date=_meeting_label(row.get("show_on"), language))
+            html_parts.append(f'<p style="margin:4px 0 0;color:#7a4f01;font-size:12px;">{_html(note)}</p>')
+            text_parts.append(f"!! {note}")
+    html_parts.append('</td></tr>')
+    text_parts.append("")
+    return html_parts, text_parts
+
+
 def _render_coverage_research(snapshot: object, language: str) -> tuple[list[str], list[str]]:
     """Render the deterministic Research column wrapped in removable markers."""
     from .coverage_research import HTML_END, HTML_START, TEXT_END, TEXT_START
@@ -226,7 +269,8 @@ def _render_coverage_research(snapshot: object, language: str) -> tuple[list[str
         text_parts.append(line)
     suffix = "zh" if language == "zh-CN" else "en"
     for entry in entries:
-        url = _safe_url(entry.get("url"))
+        url = _safe_url(entry.get("link") or entry.get("url"))
+        read_label = labels["read_on_github"] if url.startswith("https://github.com/") else labels["read_full"]
         title, summary = _text(entry.get(f"title_{suffix}")), _text(entry.get(f"summary_{suffix}"))
         if not url or not title:
             continue
@@ -236,9 +280,9 @@ def _render_coverage_research(snapshot: object, language: str) -> tuple[list[str
         html_parts.append('<div style="margin:0;padding:8px 0;font-size:14px;line-height:1.6;">'
                           f'<p style="margin:0 0 3px;font-weight:bold;">{link(title, url)}</p>'
                           f'<p style="margin:0 0 4px;">{_html(summary)}</p>'
-                          f'<p style="{small}">{_html(meta)} · {link(labels["read_on_github"], url)}</p></div>')
+                          f'<p style="{small}">{_html(meta)} · {link(read_label, url)}</p></div>')
         colon = "：" if language == "zh-CN" else ": "
-        text_parts.extend([f"- {title}", summary, f"{meta} · {labels['read_on_github']}{colon}{url}"])
+        text_parts.extend([f"- {title}", summary, f"{meta} · {read_label}{colon}{url}"])
     catalogs = [(_text(c.get("name")), _safe_url(c.get("url"))) for c in _records(research.get("catalogs"))]
     catalogs = [(name, url) for name, url in catalogs if name and url]
     if catalogs:
@@ -448,6 +492,9 @@ def _render_digest_body(digest: dict, articles: list[dict]) -> tuple[list[str], 
     if subtitle:
         text_parts.append(subtitle)
     text_parts.extend([f'{labels["cutoff"]}: {cutoff}', ""])
+    notice_html, notice_text = _render_announcements(digest.get("announcements"), language)
+    html_parts.extend(notice_html)
+    text_parts.extend(notice_text)
     odds_html, odds_text = _render_fed_odds(digest.get("prediction_markets"), language)
     html_parts.extend(odds_html)
     text_parts.extend(odds_text)

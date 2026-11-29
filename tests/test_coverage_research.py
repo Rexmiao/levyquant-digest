@@ -160,6 +160,25 @@ class ResearchIndexTests(unittest.TestCase):
         result = self.load({ALPHA["url"]: {"schema": "other/2", "entries": []}, EQUITY["url"]: OSError("404")})
         self.assertEqual(result["gaps"], ["Alpha Lab"])
 
+    def test_reader_link_prefers_levyquant_site_url_and_falls_back_to_github(self):
+        site = "https://research.levyquant.ai/?note=er-mu-fy2026-q4"
+        github = "https://github.com/Rexmiao/equity-research/blob/main/coverage/MU/2026-Q4_earnings.md"
+        self.assertEqual(column.validate_index_entry(entry(url=github, site_url=site))["link"], site)
+        for bad in ("https://research.example.com/x", "http://research.levyquant.ai/x", "https://levyquant.ai.evil.io/x", None):
+            with self.subTest(bad=bad):
+                self.assertEqual(column.validate_index_entry(entry(url=github, site_url=bad))["link"], github)
+        with self.assertRaises(column.CoverageResearchError):  # the GitHub source stays required
+            column.validate_index_entry(entry(url="https://research.levyquant.ai/x", site_url=site))
+        snapshot = {"as_of": NOW.isoformat(), "preview": True, "tickers": [], "calendar": [], "industry": [], "gaps": [],
+                    "research": {"items": [{**column.validate_index_entry(entry(url=github, site_url=site)),
+                                            "project": "Equity Research"}],
+                                 "catalogs": [{"name": "Equity Research", "url": "https://research.levyquant.ai/#equity"}]}}
+        html, text = render_digest({"date": "2026-11-29", "cutoff": NOW.isoformat(), "language": "en", "mode": "live",
+                                    "sections": [], "coverage_research": snapshot}, [])
+        self.assertIn(f"Read the full note: {site}", text)
+        self.assertNotIn(github, html + text)
+        self.assertIn("Equity Research — https://research.levyquant.ai/#equity", text)
+
     def test_shipped_settings_point_at_both_github_indexes(self):
         indexes = settings()["research_indexes"]
         self.assertEqual([(i["id"], i["optional"]) for i in indexes], [("alpha_lab", False), ("equity_research", True)])

@@ -20,5 +20,20 @@
   "history_days": 14,
   "coverage_notices": [
     "Selected, source-linked coverage from the past 48 hours; not a complete market feed or economic calendar. Unsupported figures and unconfirmed events are omitted."
+  ],
+  "announcements": [
+    {
+      "id": "research-desk-launch",
+      "show_on": "2026-11-29",
+      "title_en": "New: Lévy Quant Research Desk",
+      "title_zh": "新上线：Lévy Quant 研究台",
+      "body_en": "We have launched the Research Desk at research.levyquant.ai, a home for Lévy Quant research. Its new Earnings & Industry Research section opens with a memory-chip sector overview and the latest quarterly results of Micron and NVIDIA; the source files are public on GitHub. Research records, not investment advice.",
+      "body_zh": "我们上线了研究台 research.levyquant.ai，集中发布 Lévy Quant 的研究。新栏目“财报与行业研究”首批收录存储芯片行业概览，以及美光和英伟达最近一季的财报分析；源文件在 GitHub 公开。研究记录，不构成投资建议。",
+      "links": [
+        {"label_en": "Research Desk", "label_zh": "研究台", "url": "https://research.levyquant.ai/"},
+        {"label_en": "Earnings & Industry Research", "label_zh": "财报与行业研究", "url": "https://research.levyquant.ai/#equity"},
+        {"label_en": "Source on GitHub", "label_zh": "GitHub 源文件", "url": "https://github.com/Rexmiao/equity-research"}
+      ]
+    }
   ]
 }

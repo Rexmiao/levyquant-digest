@@ -561,6 +561,33 @@ class InputAndPipelineTests(unittest.TestCase):
         self.assertIn(">RESEARCH</h2>", frozen["html"])
         self.assertNotIn("Private preview only", frozen["html"])
 
+    def test_announcement_appears_only_in_its_dated_edition(self):
+        notice = {"id": "research-desk-launch", "show_on": DATE, "title_en": "New: Research Desk",
+                  "title_zh": "新上线：研究台", "body_en": "We have launched the Research Desk.",
+                  "body_zh": "我们上线了研究台。",
+                  "links": [{"label_en": "Research Desk", "label_zh": "研究台", "url": "https://research.levyquant.ai/"}]}
+        daily.run({**self.config, "announcements": [notice]}, "send", self.environment, self.root / "outputs")
+        frozen = TestStore(self.root / "remote").load(PATH)
+        self.assertEqual(frozen["html"].count("NEW AT LÉVY QUANT"), 1)
+        self.assertIn("Research Desk: https://research.levyquant.ai/", frozen["text"])
+        self.assertNotIn("Preview only", frozen["text"])
+        self.assertLess(frozen["html"].index("NEW AT LÉVY QUANT"), frozen["html"].index("Policy release"))
+        tomorrow = {**notice, "show_on": "2026-11-26"}
+        self.assertEqual(daily.announcements_for({"announcements": [tomorrow]}, DATE, "send"), [])
+        preview = daily.announcements_for({"announcements": [tomorrow]}, DATE, "preview")
+        self.assertEqual([row["scheduled"] for row in preview], [True])
+        self.assertEqual(daily.announcements_for({"announcements": [{**notice, "show_on": "2026-11-24"}]}, DATE, "preview"), [])
+        for bad in ({**notice, "links": [{"label_en": "x", "label_zh": "x", "url": "https://evil.example/"}]},
+                    {**notice, "links": [{"label_en": "x", "label_zh": "x", "url": "https://levyquant.ai.evil.io/"}]},
+                    {**notice, "show_on": "2026-11-31"}, {**notice, "body_zh": ""}):
+            with self.subTest(bad=bad), self.assertRaises(daily.ConfigurationError):
+                daily.validate_config({**self.config, "announcements": [bad]})
+        daily.validate_config({**self.config, "announcements": [notice]})
+
+    def test_shipped_announcements_are_valid(self):
+        shipped = json.loads((Path(daily.__file__).resolve().parent.parent / "config/cloud.json").read_text(encoding="utf-8"))
+        daily.validate_announcements(shipped.get("announcements", []))
+
     def test_coverage_research_failure_never_blocks_the_preview(self):
         patch("levyquant.daily.coverage_research.read_settings", side_effect=OSError("offline")).start()
         daily.run({**self.config, "coverage_research": True}, "preview", self.environment, self.root / "outputs")

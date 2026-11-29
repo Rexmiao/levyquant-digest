@@ -258,6 +258,14 @@ def _github_url(value: object) -> str:
     return url if re.match(r"https://github\.com/Rexmiao/[A-Za-z0-9._-]+/", url) else ""
 
 
+def _levyquant_url(value: object) -> str:
+    """An https page on levyquant.ai or one of its subdomains (reader-facing link)."""
+    from urllib.parse import urlsplit
+    url = _https(value)
+    host = (urlsplit(url).hostname or "").lower() if url else ""
+    return url if host == "levyquant.ai" or host.endswith(".levyquant.ai") else ""
+
+
 def validate_index_entry(entry: object) -> dict | None:
     """Return a clean entry; None for statuses that are not shown; raise when malformed."""
     if not isinstance(entry, dict):
@@ -283,6 +291,9 @@ def validate_index_entry(entry: object) -> dict | None:
     if not clean["url"]:
         raise CoverageResearchError("index entry url must be a GitHub document")
     clean["page"] = _https(entry.get("page"))
+    # Readers follow the Lévy Quant site page when the index gives one; the
+    # GitHub source document (required above) remains the fallback.
+    clean["link"] = _levyquant_url(entry.get("site_url")) or clean["url"]
     return clean
 
 
@@ -304,7 +315,7 @@ def load_indexes(indexes: list[dict], *, today: CalendarDate, lookback_days: int
             if not index.get("optional"):
                 gaps.append(index["name"])
             continue
-        catalog = _github_url(index.get("catalog_url"))
+        catalog = _github_url(index.get("catalog_url")) or _levyquant_url(index.get("catalog_url"))
         if catalog:
             catalogs.append({"name": index["name"], "url": catalog})
         for raw in document["entries"]:
