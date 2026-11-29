@@ -61,10 +61,12 @@ jobs:
         with:
           python-version: '3.12'
           check-latest: false
+          cache: pip
+          cache-dependency-path: requirements-cloud.txt
       - name: Install pinned cloud dependencies
         run: python -m pip install --disable-pip-version-check -r requirements-cloud.txt
-      - name: Run offline tests
-        run: python -m unittest discover -s tests -v
+      # The offline suite already gates every change to main (LevyQuant Offline
+      # Checks); repeating it here only delayed administrator codes by ~13 s.
       - name: Deliver reserved subscription links and administrator codes
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

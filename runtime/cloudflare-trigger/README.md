@@ -22,6 +22,11 @@ recipients that are accepted, reserved or uncertain. `DIGEST_ENABLED` still gate
 The Worker has no public route (`workersDev: false`, `fetch` returns 404) and never
 sends mail itself.
 
+Keep-awake: every cron invocation (six a day, including the skipped daylight-saving
+twins) also loads `https://daily.levyquant.ai/` once, so the Hugging Face Space never
+reaches its 48-hour sleep timeout. A failed ping is logged (`keep-awake: ...`) and
+never blocks or fails the dispatch.
+
 ## Secret
 
 `GITHUB_DISPATCH_TOKEN`: a fine-grained GitHub token owned by `Rexmiao`, limited to
@@ -54,7 +59,7 @@ declared with `bindings.secret()` so redeploys keep it.
 
 ```powershell
 npm install
-npm test            # node --test (10): DST twins, catch-up, disabled workflow, HTTP hints, network, missing secret
+npm test            # node --test (12): DST twins, catch-up, disabled workflow, HTTP hints, network, missing secret, keep-awake
 cf deploy --dry-run
 cf deploy
 ```

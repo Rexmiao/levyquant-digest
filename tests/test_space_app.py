@@ -100,6 +100,22 @@ class AppTests(unittest.TestCase):
             self.request("POST", "/api/admin/send", {})
         self.github.assert_not_called()
 
+    def test_state_branch_check_is_reused_then_rechecked_after_expiry_or_error(self):
+        self.app._new_store(); self.app._new_store()
+        self.store.ensure_state_branch.assert_called_once_with()
+        with patch.object(space_app.time, "monotonic", return_value=time.monotonic() + space_app.STATE_CHECK_SECONDS + 1):
+            self.app._new_store()
+        self.assertEqual(self.store.ensure_state_branch.call_count, 2)
+        self.app.forget_state_check()
+        self.app._new_store()
+        self.assertEqual(self.store.ensure_state_branch.call_count, 3)
+        self.store.ensure_state_branch.side_effect = StateError("wrong key")
+        self.app.forget_state_check()
+        for _ in range(2):
+            with self.assertRaises(StateError):
+                self.app._new_store()
+        self.assertEqual(self.store.ensure_state_branch.call_count, 5)
+
     def test_all_private_endpoints_require_auth_before_any_service(self):
         for method, path in (("GET", "/api/admin/subscribers"), ("GET", "/api/admin/subscribers/export"),
                 ("GET", "/api/admin/status"),
@@ -128,6 +144,49 @@ class AppTests(unittest.TestCase):
         auth.request_login.assert_called_with("owner@example.org", client_id="hashed-ip")
         self.github.assert_called_once_with("POST",
             "/repos/Rexmiao/levyquant-digest/actions/workflows/subscription-mail.yml/dispatches", {"ref": "main"})
+
+    def test_email_login_codes_go_direct_through_ses_with_worker_fallback(self):
+        ses_env = {**ENV, "SES_API_ACCESS_KEY_ID": "AKIA" + "A" * 16, "SES_API_SECRET_ACCESS_KEY": "s" * 40,
+                   "SES_API_REGION": "us-east-1", "MAIL_FROM_ADDRESS": "daily@levyquant.ai"}
+        auth = Mock()
+        auth.request_login.return_value = {"challenge_id": "c" * 24, "queued": True}
+        auth.pending_login_messages.return_value = [{"id": "c" * 24}]
+        expires = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+        auth.claim_login_message.return_value = {"id": "c" * 24, "email": "owner@example.org", "code": "123456",
+                                                 "expires_at": expires, "reservation_id": "r" * 24}
+        sent, outcome = [], {"value": {"status": "accepted"}}
+        def factory(settings):
+            self.assertEqual(settings["sender"], "daily@levyquant.ai")
+            def send(message, *, username=None, password=None):
+                sent.append((message["To"], username))
+                if isinstance(outcome["value"], Exception):
+                    raise outcome["value"]
+                return outcome["value"]
+            return send
+        self.app = self.make_app(ses_env, admin_auth_factory=lambda: auth, ses_transport_factory=factory)
+        login = lambda: self.request("POST", "/api/admin-login/request", {"email": "owner@example.org"}, None)
+        self.assertEqual(login()[0], 200)
+        self.assertEqual(sent, [("owner@example.org", "daily@levyquant.ai")])
+        auth.mark_login_message.assert_called_with("c" * 24, "accepted", reservation_id="r" * 24,
+                                                   stage=None, smtp_code=None)
+        self.github.assert_not_called()
+        # An SES rejection is recorded and pauses direct sending, so the next request uses the worker.
+        outcome["value"] = space_app.ses_api.DeliveryError("rejected", stage="auth", smtp_code=403)
+        login()
+        self.github.assert_not_called()
+        login()
+        self.assertEqual(len(sent), 2)
+        self.github.assert_called_once()
+        # Failure before any outcome (e.g. state unavailable) falls back to the worker.
+        self.app = self.make_app(ses_env, admin_auth_factory=lambda: auth, ses_transport_factory=factory)
+        auth.pending_login_messages.side_effect = StateError("unavailable")
+        login()
+        self.assertEqual(self.github.call_count, 2)
+        # Without valid SES_API_* settings the worker is used, as before.
+        self.app = self.make_app({**ses_env, "MAIL_FROM_ADDRESS": "someone@gmail.com"},
+                                 admin_auth_factory=lambda: auth, ses_transport_factory=factory)
+        login()
+        self.assertEqual((self.github.call_count, len(sent)), (3, 2))
 
     def test_email_login_verification_accepts_only_bounded_code_and_session_response(self):
         auth = Mock()

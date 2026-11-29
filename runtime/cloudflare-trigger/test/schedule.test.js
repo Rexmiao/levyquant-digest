@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handleSchedule } from "../src/index.js";
+import worker, { handleSchedule, pingSpace, SPACE_URL } from "../src/index.js";
 
 const env = { GITHUB_DISPATCH_TOKEN: "test-token" };
 const quiet = () => {};
@@ -105,6 +105,22 @@ test("HTTP failures carry an actionable hint and are logged once", async () => {
     assert.equal(errors.length, 1);
     assert.doesNotMatch(errors[0], /test-token/);
   }
+});
+
+test("keep-awake pings the public Space and never throws", async () => {
+  const seen = [];
+  assert.equal(await pingSpace(quiet, async url => { seen.push(url); return new Response("ok", { status: 200 }); }), 200);
+  assert.deepEqual(seen, [SPACE_URL]);
+  assert.equal(await pingSpace(quiet, async () => { throw new TypeError("fetch failed"); }), 0);
+});
+
+test("every cron invocation, even outside the send windows, schedules a keep-awake ping", async () => {
+  const urls = [];
+  globalThis.fetch = async url => { urls.push(url); return new Response("ok", { status: 200 }); };
+  const waits = [];
+  await worker.scheduled({ scheduledTime: Date.parse("2026-12-01T10:45:00Z") }, env, { waitUntil: p => waits.push(p) });
+  await Promise.all(waits);
+  assert.deepEqual(urls, [SPACE_URL]);
 });
 
 test("a network error is reported as such", async () => {

@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 from . import daily
 from . import archive
 from . import coverage_research
+from . import ses_api, subscription_mail
 from .admin_auth import AdminAuthService
 from .delivery_reports import read_run_reports, summarize_edition
 from .editor import EDITOR_ERROR_CODES, EditorError, EditorValidationError
@@ -51,6 +52,8 @@ _SUBSCRIBER_ERROR_STATUS = {
     "subscriber_capacity": 409,
 }
 MAX_GITHUB_BYTES = 256 * 1024
+STATE_CHECK_SECONDS = 15 * 60
+DIRECT_MAIL_PAUSE_SECONDS = 60 * 60
 PUBLIC_PATH = "public/latest.json"
 _WORKFLOWS = frozenset(("daily-digest.yml", "subscription-mail.yml"))
 _FIELDS = ("date", "subject", "html", "text")
@@ -332,8 +335,11 @@ def _subscriber_csv_export(rows: list[dict], internal: list[str]) -> str:
 class SpaceApplication:
     def __init__(self, environment=None, *, store_factory=None,
                  subscription_factory=None, github_request=None,
-                 preview_runner=None, static_root=None, admin_auth_factory=None):
+                 preview_runner=None, static_root=None, admin_auth_factory=None,
+                 ses_transport_factory=None):
         self.environment = dict(os.environ if environment is None else environment)
+        self._ses_transport_factory = ses_transport_factory or ses_api.transport
+        self._direct_mail_paused_until = 0.0
         self.static_root = Path(static_root or ROOT / "runtime/huggingface/static")
         self._store_factory = store_factory
         self._subscription_factory = subscription_factory
@@ -346,6 +352,7 @@ class SpaceApplication:
         self._cache_lock = threading.Lock()
         self._public_cache = None
         self._public_cache_at = 0.0
+        self._state_checked_at = None
         self._public_limiter = _PublicRateLimiter()
         self._one_click_limiter = _PublicRateLimiter(global_limit=120, client_limit=60)
         self._archive_limiter = _PublicRateLimiter(global_limit=30, client_limit=12)
@@ -371,8 +378,48 @@ class SpaceApplication:
             if store.load("_state.json") != {"schema_version": 1, "encrypted_state": True}:
                 raise StateError("Existing encrypted state is required")
         else:
-            store.ensure_state_branch()
+            # The branch/marker check costs three sequential GitHub calls. The key
+            # and repository cannot change inside this process, so one success is
+            # reused for STATE_CHECK_SECONDS; any StateError clears it (see
+            # forget_state_check) and the next request checks again.
+            with self._cache_lock:
+                checked = self._state_checked_at
+            if checked is None or time.monotonic() - checked >= STATE_CHECK_SECONDS:
+                store.ensure_state_branch()
+                with self._cache_lock:
+                    self._state_checked_at = time.monotonic()
         return store
+
+    def _send_login_codes_directly(self) -> bool:
+        """Send queued administrator codes from the Space through the SES HTTPS API.
+
+        Returns False (so the caller dispatches the GitHub mail worker) when the
+        SES_API_* settings are absent or invalid, when direct sending is paused
+        after an SES rejection, or when anything fails before a send outcome is
+        recorded. Claims and outcomes use the same reservation records as the
+        worker, so a code is never sent twice by both paths.
+        """
+        settings = ses_api.settings_from_env(self.environment)
+        if settings is None:
+            return False
+        with self._cache_lock:
+            if time.monotonic() < self._direct_mail_paused_until:
+                return False
+        counts = {"accepted": 0, "rejected": 0, "uncertain": 0, "skipped": 0}
+        try:
+            subscription_mail._send_admin_codes(self._new_admin_auth_service(), self._ses_transport_factory(settings),
+                                                settings["sender"], None, counts)
+        except Exception:
+            return False
+        if counts["rejected"]:
+            # Usually wrong or revoked SES_API_* credentials: use the worker for an hour.
+            with self._cache_lock:
+                self._direct_mail_paused_until = time.monotonic() + DIRECT_MAIL_PAUSE_SECONDS
+        return True
+
+    def forget_state_check(self) -> None:
+        with self._cache_lock:
+            self._state_checked_at = None
 
     def _new_subscription_service(self):
         environment = self._remote_environment()
@@ -858,7 +905,7 @@ class SpaceApplication:
             identifier = result.get("challenge_id") if isinstance(result, dict) else None
             if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9_-]{24}", identifier):
                 raise AppError(503, "temporarily_unavailable")
-            if result.get("queued") is True:
+            if result.get("queued") is True and not self._send_login_codes_directly():
                 self._dispatch("subscription-mail.yml")
             return 200, {"status": "check_email", "challenge_id": identifier}
         if method == "POST" and path == "/api/admin-login/verify":
@@ -1258,8 +1305,10 @@ class SpaceRequestHandler(BaseHTTPRequestHandler):
         except SubscriptionError:
             self._respond(400, {"error": "invalid_request"})
         except StateError:
+            self.server.application.forget_state_check()
             self._respond(503, {"error": "state_unavailable"})
         except Exception:
+            self.server.application.forget_state_check()
             self._respond(503, {"error": "temporarily_unavailable"})
 
     do_GET = _handle

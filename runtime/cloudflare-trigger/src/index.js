@@ -130,8 +130,29 @@ export async function handleSchedule(scheduledTime, env, log = console.log, logE
   return "dispatched";
 }
 
+// Keep-awake: the Hugging Face Space sleeps after 48 hours without a visit and
+// then needs 1-2 minutes to wake. Every cron invocation (six a day) loads the
+// public landing page once. Failures are logged and never block the dispatch.
+export const SPACE_URL = "https://daily.levyquant.ai/";
+
+export async function pingSpace(log = console.log, fetchImpl = fetch) {
+  try {
+    const response = await fetchImpl(SPACE_URL, {
+      headers: { "User-Agent": "levyquant-digest-trigger keep-awake" },
+      signal: AbortSignal.timeout(20000),
+    });
+    await response.body?.cancel();
+    log(`keep-awake: Space answered HTTP ${response.status}`);
+    return response.status;
+  } catch (error) {
+    log(`keep-awake: Space did not answer (${error?.name || "error"})`);
+    return 0;
+  }
+}
+
 export default {
   async scheduled(controller, env, ctx) {
+    ctx.waitUntil(pingSpace());
     await handleSchedule(controller.scheduledTime, env);
   },
   async fetch() {
