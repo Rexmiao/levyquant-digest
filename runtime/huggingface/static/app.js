@@ -329,7 +329,7 @@
     moomooInvalid: '请输入 1–8 行非空关键词，每行最多 200 个字符，且不含控制字符。'
   });
   Object.assign(TEXT.en, {
-    adminEmailLoginCopy: 'Sign in with an email verification code. This browser stays signed in for up to one hour, including after refresh, until you sign out.',
+    adminEmailLoginCopy: 'Sign in with an email verification code. This browser stays signed in for up to eight hours, including after refresh, until you sign out.',
     adminLoginEmailLabel: 'Administrator email',
     adminRequestCode: 'Send verification code',
     adminRequestingCode: 'Requesting code…',
@@ -356,7 +356,7 @@
     adminFramedOpen: 'Open the console in a new tab'
   });
   Object.assign(TEXT.zh, {
-    adminEmailLoginCopy: '使用邮箱验证码登录。登录状态最长保留一小时，刷新页面无需重新验证；退出后会清除会话。',
+    adminEmailLoginCopy: '使用邮箱验证码登录。登录状态最长保留 8 小时，刷新页面无需重新验证；退出后会清除会话。',
     adminLoginEmailLabel: '管理员邮箱',
     adminRequestCode: '发送验证码',
     adminRequestingCode: '正在申请验证码…',
@@ -1514,11 +1514,13 @@
     node.classList.toggle('critical', critical);
     node.hidden = false;
   }
+  // Owner's choice (2026-11-29): new entries default to Confirmed with the consent
+  // box already ticked; it stays visible and can be unticked before saving.
   function emptySubscriberAdd() {
-    return {emails: '', status: 'pending', consent: false, busy: false, message: '', error: false, values: {}};
+    return {emails: '', status: 'confirmed', consent: true, busy: false, message: '', error: false, values: {}};
   }
   function emptySubscriberImport() {
-    return {name: '', bytes: 0, csv: '', status: 'pending', consent: false, reading: false,
+    return {name: '', bytes: 0, csv: '', status: 'confirmed', consent: true, reading: false,
       readSequence: 0, busy: false, message: '', error: false, values: {}};
   }
   function subscriberImportBody(state) {
@@ -1612,7 +1614,7 @@
     if (!hasAdminSession() || subscriberMutationBusy()) return;
     const state = subscriberImport, generation = adminGeneration, sequence = ++state.readSequence;
     const file = $('subscriber-import-file').files?.[0];
-    Object.assign(state, {name: '', bytes: 0, csv: '', consent: false, message: '', error: false, values: {}});
+    Object.assign(state, {name: '', bytes: 0, csv: '', consent: state.status === 'confirmed', message: '', error: false, values: {}});
     if (!file) { renderSubscribers(); return; }
     state.name = file.name; state.bytes = file.size;
     if (!/\.(csv|txt)$/i.test(file.name)) { state.message = 'subscriberFileType'; state.error = true; renderSubscribers(); return; }
@@ -1656,7 +1658,7 @@
       renderSubscriberImport(); $('subscriber-import-consent').focus(); return;
     }
     await commitSubscriberAdd(state, body, () => {
-      state.csv = ''; state.name = ''; state.bytes = 0; state.consent = false;
+      state.csv = ''; state.name = ''; state.bytes = 0; state.consent = state.status === 'confirmed';
       $('subscriber-import-file').value = '';
     });
   }
@@ -1700,7 +1702,7 @@
       renderSubscriberAdd(); $('subscriber-add-consent').focus(); return;
     }
     await commitSubscriberAdd(state, {action: 'add', emails: parsed.emails, status: state.status,
-      ...(state.status === 'confirmed' ? {consent: true} : {})}, () => { state.emails = ''; state.consent = false; });
+      ...(state.status === 'confirmed' ? {consent: true} : {})}, () => { state.emails = ''; state.consent = state.status === 'confirmed'; });
   }
   async function commitSubscriberAdd(state, body, clearInput) {
     const generation = adminGeneration;
@@ -2296,7 +2298,7 @@
     $('subscriber-add-status-choice').addEventListener('change', event => {
       if (subscriberMutationBusy()) return;
       subscriberAdd.status = event.target.value;
-      subscriberAdd.consent = false; subscriberAdd.message = ''; subscriberAdd.error = false;
+      subscriberAdd.consent = subscriberAdd.status === 'confirmed'; subscriberAdd.message = ''; subscriberAdd.error = false;
       renderSubscriberAdd();
     });
     $('subscriber-add-consent').addEventListener('change', event => {
@@ -2309,7 +2311,7 @@
     $('subscriber-import-status-choice').addEventListener('change', event => {
       if (subscriberMutationBusy()) return;
       subscriberImport.status = event.target.value;
-      subscriberImport.consent = false; subscriberImport.message = ''; subscriberImport.error = false;
+      subscriberImport.consent = subscriberImport.status === 'confirmed'; subscriberImport.message = ''; subscriberImport.error = false;
       renderSubscriberImport();
     });
     $('subscriber-import-consent').addEventListener('change', event => {

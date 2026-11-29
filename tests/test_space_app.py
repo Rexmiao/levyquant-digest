@@ -966,7 +966,7 @@ class HttpBoundaryTests(unittest.TestCase):
         self.app.environment["SPACE_ADMIN_TOKEN"] = "rotated_" + "z" * 40
         self.assertEqual(self.request("GET", "/api/admin/session", headers={"Cookie": cookie})[0], 401)
         self.app.environment["SPACE_ADMIN_TOKEN"] = TOKEN
-        self.auth_clock[0] += timedelta(hours=1)
+        self.auth_clock[0] += timedelta(hours=8)
         status, headers, _ = self.request("GET", "/api/admin/session", headers={"Cookie": cookie})
         self.assertEqual(status, 401)
         self.assertIn("Max-Age=0", headers["Set-Cookie"])

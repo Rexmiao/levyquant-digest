@@ -17,9 +17,17 @@ from .subscriptions import SubscriptionError, validate_email
 REPOSITORY = "Rexmiao/levyquant-digest"
 POLICY_PATH = "admin-auth/policy.json"
 STATE_PATH = "admin-auth/state.json"
-MAX_RECORDS = 100
+# Room for 3 administrators at the daily request ceiling plus sessions and challenges.
+MAX_RECORDS = 300
 OTP_TTL = timedelta(minutes=10)
-SESSION_TTL = timedelta(hours=1)
+SESSION_TTL = timedelta(hours=8)
+# Sessions created before 2026-11-29 lasted one hour; keep them valid until they expire.
+_ACCEPTED_SESSION_TTLS = (SESSION_TTL, timedelta(hours=1))
+# Code requests per administrator email and per hashed browser/client.
+EMAIL_REQUESTS_PER_HOUR = 10
+EMAIL_REQUESTS_PER_DAY = 30
+CLIENT_REQUESTS_PER_HOUR = 20
+CLIENT_REQUESTS_PER_DAY = 40
 _ID = re.compile(r"[A-Za-z0-9_-]{24}\Z")
 _CODE = re.compile(r"[0-9]{6}\Z")
 _SESSION = re.compile(r"lq_session_[A-Za-z0-9_-]{43}\Z")
@@ -159,7 +167,7 @@ class AdminAuthService:
                         or (recovery and (not isinstance(row["recovery_digest"], str) or not _HASH.fullmatch(row["recovery_digest"])))
                         or (not recovery and (_email(row["email"]) != row["email"]
                             or type(row["policy_revision"]) is not int or row["policy_revision"] < 1))
-                        or _stamp(row["expires_at"]) - _stamp(row["created_at"]) != SESSION_TTL):
+                        or _stamp(row["expires_at"]) - _stamp(row["created_at"]) not in _ACCEPTED_SESSION_TTLS):
                     raise ValueError
                 digests.add(row["digest"])
             for row in value["requests"]:
@@ -239,10 +247,10 @@ class AdminAuthService:
             recent = [row for row in state["requests"] if row["email_key"] == email_key]
             clients = [row for row in state["requests"] if row["client_key"] == client_key]
             if (any(_stamp(row["created_at"]) > now - timedelta(minutes=1) for row in recent)
-                    or sum(_stamp(row["created_at"]) > now - timedelta(hours=1) for row in recent) >= 5
-                    or len(recent) >= 10
-                    or sum(_stamp(row["created_at"]) > now - timedelta(hours=1) for row in clients) >= 10
-                    or len(clients) >= 20
+                    or sum(_stamp(row["created_at"]) > now - timedelta(hours=1) for row in recent) >= EMAIL_REQUESTS_PER_HOUR
+                    or len(recent) >= EMAIL_REQUESTS_PER_DAY
+                    or sum(_stamp(row["created_at"]) > now - timedelta(hours=1) for row in clients) >= CLIENT_REQUESTS_PER_HOUR
+                    or len(clients) >= CLIENT_REQUESTS_PER_DAY
                     or sum(len(state[key]) for key in ("challenges", "sessions", "requests")) + 2 > MAX_RECORDS):
                 return denied
             if any(row["id"] == identifier for row in state["challenges"]):

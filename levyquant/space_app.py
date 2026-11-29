@@ -30,7 +30,7 @@ from . import daily
 from . import archive
 from . import coverage_research
 from . import ses_api, subscription_mail
-from .admin_auth import AdminAuthService
+from .admin_auth import SESSION_TTL as ADMIN_SESSION_TTL, AdminAuthService
 from .delivery_reports import read_run_reports, summarize_edition
 from .editor import EDITOR_ERROR_CODES, EditorError, EditorValidationError
 from .source_settings import (SourceSettingsError, default_moomoo_queries,
@@ -1260,7 +1260,8 @@ class SpaceRequestHandler(BaseHTTPRequestHandler):
             moment = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
             if moment.tzinfo is None or moment.utcoffset() != timedelta(0):
                 raise ValueError
-            remaining = min(3600, int((moment - datetime.now(timezone.utc)).total_seconds()))
+            remaining = min(int(ADMIN_SESSION_TTL.total_seconds()),
+                            int((moment - datetime.now(timezone.utc)).total_seconds()))
             if remaining <= 0:
                 raise ValueError
         except (ValueError, TypeError, OverflowError):

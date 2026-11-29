@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from levyquant.admin_auth import (
+    CLIENT_REQUESTS_PER_DAY, CLIENT_REQUESTS_PER_HOUR, EMAIL_REQUESTS_PER_DAY, EMAIL_REQUESTS_PER_HOUR,
     AdminAuthError, AdminAuthService, MAX_RECORDS, OTP_TTL, POLICY_PATH, REPOSITORY,
     SESSION_TTL, STATE_PATH, service_from_env,
 )
@@ -84,7 +85,10 @@ class AdminAuthTests(unittest.TestCase):
         self.assertEqual(self.service.logout_session(result["token"]), {"status": "logged_out"})
         self.assertFalse(self.service.authenticate_session(result["token"]))
         second = self.login(OTHER)
-        self.advance(hours=1)
+        self.assertEqual(SESSION_TTL, timedelta(hours=8))
+        self.advance(hours=8, seconds=-1)
+        self.assertTrue(self.service.authenticate_session(second["token"]))
+        self.advance(seconds=1)
         self.assertFalse(self.service.authenticate_session(second["token"]))
 
     def test_recovery_exchange_is_short_lived_hash_only_and_bound_to_current_key(self):
@@ -101,7 +105,7 @@ class AdminAuthTests(unittest.TestCase):
         # Recovery access is independent of the optional email allowlist.
         self.service.configure_emails([])
         self.assertTrue(self.service.authenticate_session(token, recovery_credential=credential))
-        self.advance(hours=1)
+        self.advance(hours=8)
         self.assertIsNone(self.service.session_details(token, recovery_credential=credential))
 
     def test_recovery_logout_requires_durable_revocation_and_exchange_requires_ack(self):
@@ -131,23 +135,62 @@ class AdminAuthTests(unittest.TestCase):
         self.assertEqual(self.service.pending_login_messages(), [])
 
     def test_persistent_cooldown_hourly_and_daily_quotas_survive_new_service(self):
+        self.assertEqual((EMAIL_REQUESTS_PER_HOUR, EMAIL_REQUESTS_PER_DAY), (10, 30))
         first = self.request()
         self.assertTrue(first["queued"])
-        self.assertFalse(self.request()["queued"])
-        for _ in range(4):
+        self.assertFalse(self.request()["queued"])  # one request per minute
+        for _ in range(EMAIL_REQUESTS_PER_HOUR - 1):
             self.advance(seconds=61)
             self.assertTrue(self.request()["queued"])
         self.advance(seconds=61)
         restarted = AdminAuthService(self.store, KEY, now=lambda: self.clock[0])
-        self.assertFalse(restarted.request_login(EMAIL, "different-client")["queued"])
+        self.assertFalse(restarted.request_login(EMAIL, "different-client")["queued"])  # hourly cap per email
+        used, hour = EMAIL_REQUESTS_PER_HOUR, 0
+        while used < EMAIL_REQUESTS_PER_DAY:
+            self.advance(hours=1)
+            for _ in range(min(EMAIL_REQUESTS_PER_HOUR, EMAIL_REQUESTS_PER_DAY - used)):
+                self.assertTrue(restarted.request_login(EMAIL, f"client-{hour}")["queued"])
+                self.advance(seconds=61)
+                used += 1
+            hour += 1
         self.advance(hours=1)
-        for _ in range(5):
-            self.assertTrue(restarted.request_login(EMAIL, "different-client")["queued"])
-            self.advance(seconds=61)
-        self.advance(hours=1)
-        self.assertFalse(restarted.request_login(EMAIL, "another-client")["queued"])
+        self.assertFalse(restarted.request_login(EMAIL, "another-client")["queued"])  # daily cap per email
         self.advance(days=1)
         self.assertTrue(restarted.request_login(EMAIL, "another-client")["queued"])
+
+    def test_client_hourly_cap_applies_across_administrator_emails(self):
+        self.assertEqual((CLIENT_REQUESTS_PER_HOUR, CLIENT_REQUESTS_PER_DAY), (20, 40))
+        for _ in range(EMAIL_REQUESTS_PER_HOUR):
+            self.assertTrue(self.service.request_login(EMAIL, "one-browser")["queued"])
+            self.assertTrue(self.service.request_login(OTHER, "one-browser")["queued"])
+            self.advance(seconds=61)
+        self.service.configure_emails([EMAIL, OTHER, "third@example.org"])
+        self.assertFalse(self.service.request_login("third@example.org", "one-browser")["queued"])
+        self.assertTrue(self.service.request_login("third@example.org", "other-browser")["queued"])
+
+    def test_client_daily_cap_holds_after_the_hourly_window_resets(self):
+        sent = 0
+        while sent < CLIENT_REQUESTS_PER_DAY:
+            for email in (EMAIL, OTHER):
+                self.assertTrue(self.service.request_login(email, "one-browser")["queued"])
+                sent += 1
+            self.advance(seconds=61)
+            if sent % CLIENT_REQUESTS_PER_HOUR == 0:
+                self.advance(hours=1)
+        self.assertEqual(sent, CLIENT_REQUESTS_PER_DAY)
+        # Both emails still have daily room, but this browser has used its 40.
+        self.assertFalse(self.service.request_login(EMAIL, "one-browser")["queued"])
+        self.assertTrue(self.service.request_login(EMAIL, "fresh-browser")["queued"])
+        self.advance(days=1)
+        self.assertTrue(self.service.request_login(OTHER, "one-browser")["queued"])
+
+    def test_one_hour_sessions_created_before_the_change_stay_valid_until_expiry(self):
+        session = self.login()
+        row = self.store.values[STATE_PATH]["sessions"][0]
+        row["expires_at"] = (datetime.fromisoformat(row["created_at"]) + timedelta(hours=1)).isoformat()
+        self.assertTrue(self.service.authenticate_session(session["token"]))
+        self.advance(hours=1)
+        self.assertFalse(self.service.authenticate_session(session["token"]))
 
     def test_policy_changes_revoke_sessions_and_old_challenges_cannot_revive(self):
         session = self.login()
