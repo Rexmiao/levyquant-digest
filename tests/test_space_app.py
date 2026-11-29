@@ -625,7 +625,7 @@ class HttpBoundaryTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         root = Path(self.temporary.name)
-        for name in ("index.html", "admin.html", "app.js", "app.css"):
+        for name in ("index.html", "admin.html", "app.js", "app.css", "favicon.svg"):
             (root / name).write_text("shell-" + name, encoding="utf-8")
         self.service = Mock()
         self.app = space_app.SpaceApplication(ENV, static_root=root, subscription_factory=Mock(return_value=self.service),
@@ -891,6 +891,20 @@ class HttpBoundaryTests(unittest.TestCase):
             self.assertTrue(headers["Content-Type"].startswith(expected_type))
             self.assertEqual(body, "shell-" + path.rsplit("/", 1)[1])
         self.assertEqual(self.request("GET", "/static/../../config/cloud.json")[0], 404)
+
+    def test_levy_quant_tab_icon_is_served_and_linked_from_every_page(self):
+        for path in ("/static/favicon.svg", "/favicon.ico"):
+            status, headers, body = self.request("GET", path)
+            self.assertEqual((status, headers["Content-Type"], body), (200, "image/svg+xml", "shell-favicon.svg"))
+        static = Path(space_app.__file__).resolve().parents[1] / "runtime/huggingface/static"
+        # Byte copy of the levyquant.ai icon: navy rounded square, mint path, orange jump dot.
+        icon = (static / "favicon.svg").read_text(encoding="utf-8")
+        self.assertTrue(icon.startswith("<svg") and "<script" not in icon)
+        for colour in ("#0b1420", "#9cf0df", "#ffb27a"):
+            self.assertIn(colour, icon)
+        for page in ("index.html", "archive.html", "admin.html"):
+            self.assertIn('<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">',
+                          (static / page).read_text(encoding="utf-8"))
 
     def test_concurrent_request_limit_closes_excess_connections_without_spawning(self):
         slots = Mock()

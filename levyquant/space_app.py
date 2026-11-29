@@ -1104,7 +1104,9 @@ class SpaceRequestHandler(BaseHTTPRequestHandler):
                      "/app.js": ("app.js", "text/javascript; charset=utf-8"),
                      "/app.css": ("app.css", "text/css; charset=utf-8"),
                      "/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
-                     "/static/app.css": ("app.css", "text/css; charset=utf-8")}
+                     "/static/app.css": ("app.css", "text/css; charset=utf-8"),
+                     "/static/favicon.svg": ("favicon.svg", "image/svg+xml"),
+                     "/favicon.ico": ("favicon.svg", "image/svg+xml")}
             if path not in files:
                 raise AppError(404, "not_found")
             name, content_type = files[path]
