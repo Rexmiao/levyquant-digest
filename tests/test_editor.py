@@ -649,6 +649,39 @@ class TranslationTests(unittest.TestCase):
                     with self.assertRaises(EditorError): self.translate()
                 self.assertEqual(model.call_count, TRANSLATION_ATTEMPTS)
 
+    def test_dropped_thousands_separators_are_restored_but_other_number_changes_still_fail(self):
+        source = "SAP is reportedly cutting at least 10,000 jobs; 1,250.5 points and 10000 units"
+        self.digest["sections"][0]["items"][0]["summary"] = source
+        for answer, expected in (
+                ("据报道SAP将裁员至少10000人；1250.5点和10000个单位", "据报道SAP将裁员至少10,000人；1,250.5点和10000个单位"),
+                ("据报道SAP将裁员至少10,000人；1,250.5点和10000个单位", "据报道SAP将裁员至少10,000人；1,250.5点和10000个单位")):
+            self.words[source] = answer
+            with self.subTest(answer=answer), patch("levyquant.editor._request_model", side_effect=self.answer):
+                self.assertEqual(self.translate()["sections"][0]["items"][0]["summary"], expected)
+        for wrong in ("据报道SAP将裁员至少1万人；1,250.5点和10000个单位",
+                      "据报道SAP将裁员至少10001人；1,250.5点和10000个单位",
+                      "据报道SAP将裁员至少10.000人；1,250.5点和10000个单位",
+                      "据报道SAP将裁员至少100000人；1,250.5点和10000个单位"):
+            self.words[source] = wrong
+            with self.subTest(wrong=wrong), patch("levyquant.editor._request_model", side_effect=self.answer):
+                with self.assertRaises(EditorError):
+                    self.translate()
+
+    def test_chinese_numeral_months_match_english_months_only(self):
+        source = "The Nasdaq composite finished its best week since April, while the S&P 500 ended strong."
+        self.digest["sections"][0]["items"][0]["summary"] = source
+        for good in ("纳斯达克综合指数创下四月份以来最佳单周表现，标普500指数强势收盘。",
+                     "纳斯达克综合指数创下4月以来最佳单周表现，标普500指数强势收盘。"):
+            self.words[source] = good
+            with self.subTest(good=good), patch("levyquant.editor._request_model", side_effect=self.answer):
+                self.assertEqual(self.translate()["sections"][0]["items"][0]["summary"], good)
+        for wrong in ("纳斯达克综合指数创下五月份以来最佳单周表现，标普500指数强势收盘。",
+                      "纳斯达克综合指数创下十四月以来最佳单周表现，标普500指数强势收盘。"):
+            self.words[source] = wrong
+            with self.subTest(wrong=wrong), patch("levyquant.editor._request_model", side_effect=self.answer):
+                with self.assertRaises(EditorError):
+                    self.translate()
+
     def test_original_iso_timestamp_and_renderer_event_suffix_are_preserved(self):
         item = self.digest["sections"][0]["items"][0]
         item["event_time"] = {"value": "2026-11-27T14:00:00Z", "precision": "datetime", "status": "confirmed"}

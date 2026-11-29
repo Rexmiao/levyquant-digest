@@ -868,6 +868,11 @@ _ENGLISH_MONTH = re.compile(
     r"|(January|February|March|April|June|July|August|September|October|November|December))\b")
 
 
+_CHINESE_MONTH_NUMBERS = {name: index for index, name in enumerate(
+    ("一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"), start=1)}
+_CHINESE_NUMERAL_MONTH = re.compile(r"(?<![零〇一二三四五六七八九十两百千万亿第])(十[一二]|[一二三四五六七八九十])月(?!份?[零〇一二三四五六七八九十])")
+
+
 def _month_day_as_chinese(text: str) -> str:
     """Write English month-day dates the way a Chinese translation does.
 
@@ -889,7 +894,9 @@ def _month_day_as_chinese(text: str) -> str:
         if match.group(2):
             return f"{match.group(1)} 5月"
         return f"{_MONTH_NUMBERS[match.group(3).lower()]}月"
-    return _ENGLISH_MONTH.sub(month, text)
+    text = _ENGLISH_MONTH.sub(month, text)
+    # "四月" / "十一月份" mean the same month as "4月" / "11月" (seen from flash-lite).
+    return _CHINESE_NUMERAL_MONTH.sub(lambda match: f"{_CHINESE_MONTH_NUMBERS[match.group(1)]}月", text)
 
 
 def _translation_problem(source: str, text: str) -> str:
@@ -904,6 +911,27 @@ def _translation_problem(source: str, text: str) -> str:
     if re.search(r"[A-Za-z]", source) and not re.fullmatch(r"[A-Z0-9_./&+−-]+", source.strip()) and not _HAN.search(text):
         return "chinese_required"
     return ""
+
+
+_GROUPED_NUMBER = re.compile(r"(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])")
+
+
+def _restore_digit_grouping(source: str, text: str) -> str:
+    """Put back thousands separators the model dropped from the same number.
+
+    flash-lite often writes "10,000" as "10000" in Chinese. Only a standalone
+    number equal to a grouped source number, with its separators removed, is
+    rewritten to the source's exact spelling, and only as many times as that
+    spelling is missing. Every other literal check still applies unchanged.
+    """
+    for literal in dict.fromkeys(_GROUPED_NUMBER.findall(source)):
+        plain = literal.replace(",", "")
+        missing = source.count(literal) - text.count(literal)
+        if missing <= 0:
+            continue
+        pattern = re.compile(r"(?<![\d.,])" + re.escape(plain) + r"(?![\d,]|\.\d)")
+        text = pattern.sub(literal, text, count=missing)
+    return text
 
 
 def _translate_chunk(chunk: list, *, api_key: str, model: str, max_output_tokens: int, timeout: float) -> list[str]:
@@ -931,6 +959,8 @@ def _translate_chunk(chunk: list, *, api_key: str, model: str, max_output_tokens
             correction = {"validation_code": "schema"}
             continue
         texts = result["translations"]
+        for key, source, *_ in chunk:
+            texts[key] = _restore_digit_grouping(source, texts[key])
         problems = [(key, _translation_problem(source, texts[key])) for key, source, *_ in chunk]
         failed = [(key, problem) for key, problem in problems if problem]
         if not failed:
