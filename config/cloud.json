@@ -13,7 +13,7 @@
   "fetch_timeout_seconds": 20,
   "max_enriched_articles": 30,
   "source_manifest": "config/friend-sources.json",
-  "max_source_characters": 150000,
+  "max_source_characters": 200000,
   "max_output_tokens": 16000,
   "history_days": 14,
   "coverage_notices": [

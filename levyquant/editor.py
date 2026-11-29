@@ -82,10 +82,18 @@ percentages, estimates, performance metrics and other financial numeric claims.
 Other method/sample numbers also need exact quoted evidence. Do not calculate
 new numbers. Omit unsupported detail or the entire item. Never invent a price,
 consensus estimate, release date, company result, or paper performance measure.
-Use any relevant subset of the eleven sections, with no fixed total item limit;
-empty sections are permitted. Merge events, avoid exact duplicates, and use sent
-history to avoid repeating unchanged items. Do not pad empty sections. No tools,
-web grounding, code execution, or delivery operation is available.
+Use any relevant subset of the eleven sections; empty sections are permitted.
+Merge events, avoid exact duplicates, and use sent history to avoid repeating
+unchanged items. Do not pad empty sections with unrelated news.
+Edition size: readers want a full briefing, not a short note. Review every input
+article. When the inputs support it, return roughly 18 to 25 items in total; return
+fewer only when fewer distinct, relevant, source-supported stories exist. Include
+each distinct story directly relevant to U.S. macro and policy, U.S. equities,
+quant research, or China macro and markets. A story whose figures cannot be shown
+stays in, described without those figures in the source's own wording.
+Language: every title, summary and analysis is written in English. A Chinese
+original title is retained only as a quoted original alongside English text.
+No tools, web grounding, code execution, or delivery operation is available.
 """.strip()
 
 

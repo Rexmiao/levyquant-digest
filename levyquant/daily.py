@@ -33,6 +33,8 @@ FREE_MODEL = "gemini-3.5-flash-lite"
 # Recipients reserved per durable state write. Every reservation is durable
 # before its SMTP attempt; results are written once per batch.
 DELIVERY_BATCH_SIZE = 10
+# Longer editions take longer to generate; editor/translation accept up to 180 s.
+GEMINI_TIMEOUT_SECONDS = 150
 
 
 class ConfigurationError(RuntimeError):
@@ -681,10 +683,17 @@ def run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_sett
                    "These inputs have no independently verified financial-number records or confirmed event-time records: "
                    "omit financial figures and calendar claims that require those records; never infer estimates or dates. "
                    "An abstract supports only a description of the authors' stated research, not a replication or investment conclusion. "
-                   "Podcast show notes or episode descriptions support only those published descriptions; audio has not been listened to or transcribed.")
+                   "Podcast show notes or episode descriptions support only those published descriptions; audio has not been listened to or transcribed. "
+                   "Edition size: when the inputs support it, aim for roughly 18 to 25 items in total across sections; include every "
+                   "distinct, source-supported item that is directly relevant to U.S. macro and policy, U.S. equities, quant research or "
+                   "China macro and markets, rather than only the few most important ones. If a usable story's headline or excerpt "
+                   "contains financial figures that cannot be shown, keep the story and describe it qualitatively without those "
+                   "figures, using only the source's own wording; omit it only when nothing substantive remains. "
+                   "Do not add unrelated general news to reach the target.")
         if public:
             editor = generate_editor(public, api_key=environment["GEMINI_API_KEY"], model=config["model"],
-                                     prompt=prompt, history=history["events"], max_output_tokens=config["max_output_tokens"])
+                                     prompt=prompt, history=history["events"], max_output_tokens=config["max_output_tokens"],
+                                     timeout=GEMINI_TIMEOUT_SECONDS)
             digest = editor_to_digest(editor, public, date=date, cutoff=now.isoformat(),
                                       language="en", mode="live", edition=config["edition"], coverage_warnings=notices)
             if not isinstance(digest, dict) or not isinstance(digest.get("sections"), list) or digest.get("mode") != "live":
@@ -703,7 +712,8 @@ def run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_sett
             extra_notices=[note for note in digest.get("coverage_warnings", []) if note not in notices])
         if config.get("include_chinese_translation"):
             chinese = translate_digest(digest, api_key=environment["GEMINI_API_KEY"],
-                                       model=config["model"], max_output_tokens=config["max_output_tokens"])
+                                       model=config["model"], max_output_tokens=config["max_output_tokens"],
+                                       timeout=GEMINI_TIMEOUT_SECONDS)
             html, text = render_bilingual_digest(digest, chinese, public)
         else:
             html, text = render_digest(digest, public)
