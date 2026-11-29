@@ -336,9 +336,11 @@ class SpaceApplication:
     def __init__(self, environment=None, *, store_factory=None,
                  subscription_factory=None, github_request=None,
                  preview_runner=None, static_root=None, admin_auth_factory=None,
-                 ses_transport_factory=None):
+                 ses_transport_factory=None, background=None):
         self.environment = dict(os.environ if environment is None else environment)
         self._ses_transport_factory = ses_transport_factory or ses_api.transport
+        self._background = background or (lambda work: threading.Thread(
+            target=work, name="levyquant-direct-mail", daemon=True).start())
         self._direct_mail_paused_until = 0.0
         self.static_root = Path(static_root or ROOT / "runtime/huggingface/static")
         self._store_factory = store_factory
@@ -391,13 +393,12 @@ class SpaceApplication:
         return store
 
     def _send_login_codes_directly(self) -> bool:
-        """Send queued administrator codes from the Space through the SES HTTPS API.
+        """Start sending queued administrator codes from the Space through the SES HTTPS API.
 
-        Returns False (so the caller dispatches the GitHub mail worker) when the
-        SES_API_* settings are absent or invalid, when direct sending is paused
-        after an SES rejection, or when anything fails before a send outcome is
-        recorded. Claims and outcomes use the same reservation records as the
-        worker, so a code is never sent twice by both paths.
+        Returns False (the caller then dispatches the GitHub mail worker) when the
+        SES_API_* settings are absent or invalid, or when direct sending is paused
+        after an SES failure. Otherwise the send runs in the background so the
+        sign-in button answers as soon as the code is stored.
         """
         settings = ses_api.settings_from_env(self.environment)
         if settings is None:
@@ -405,17 +406,63 @@ class SpaceApplication:
         with self._cache_lock:
             if time.monotonic() < self._direct_mail_paused_until:
                 return False
-        counts = {"accepted": 0, "rejected": 0, "uncertain": 0, "skipped": 0}
-        try:
-            subscription_mail._send_admin_codes(self._new_admin_auth_service(), self._ses_transport_factory(settings),
-                                                settings["sender"], None, counts)
-        except Exception:
-            return False
-        if counts["rejected"]:
-            # Usually wrong or revoked SES_API_* credentials: use the worker for an hour.
-            with self._cache_lock:
-                self._direct_mail_paused_until = time.monotonic() + DIRECT_MAIL_PAUSE_SECONDS
+        self._background(lambda: self._direct_login_mail(settings))
         return True
+
+    def _direct_login_mail(self, settings) -> None:
+        try:
+            fallback = self._send_login_codes(settings)
+        except Exception as error:
+            _log("admin-code direct send stopped before an outcome: " + type(error).__name__)
+            fallback = True
+        if fallback:
+            try:
+                self._dispatch("subscription-mail.yml")
+                _log("admin-code fallback: GitHub mail worker dispatched")
+            except Exception as error:
+                _log("admin-code fallback dispatch failed: " + type(error).__name__)
+
+    def _send_login_codes(self, settings) -> bool:
+        """Claim, send and record each queued code. Returns True when the worker must take over.
+
+        Claims and outcomes use the same reservation records as the worker, so a
+        code is never sent by both paths. A definite non-acceptance (SES answered
+        with an error, or was unreachable) returns the code to the queue for the
+        worker and pauses direct sending; an uncertain outcome is recorded and
+        never retried. Logs carry only outcomes, stages and HTTP statuses.
+        """
+        service = self._new_admin_auth_service()
+        send = self._ses_transport_factory(settings)
+        fallback = False
+        for row in service.pending_login_messages(limit=10):
+            started = time.monotonic()
+            claimed = service.claim_login_message(row["id"])
+            if claimed is None:
+                continue
+            recipient, expires = subscription_mail._login_claim(claimed, row["id"])
+            if datetime.now(timezone.utc) >= expires:
+                continue
+            message = subscription_mail.admin_code_message(claimed, recipient, settings["sender"])
+            sent_at = time.monotonic()
+            try:
+                send(message, username=settings["sender"])
+                status, stage, code = "accepted", None, 250
+            except ses_api.DeliveryUncertain as error:
+                status, stage, code = "uncertain", error.stage, error.smtp_code
+            except ses_api.DeliveryError as error:
+                service.release_login_message(claimed["id"], reservation_id=claimed["reservation_id"])
+                with self._cache_lock:
+                    self._direct_mail_paused_until = time.monotonic() + DIRECT_MAIL_PAUSE_SECONDS
+                _log(f"admin-code direct send rejected: stage={error.stage} http={error.smtp_code}; "
+                     "code returned to the GitHub worker, direct sending paused for an hour")
+                fallback = True
+                continue
+            service.mark_login_message(claimed["id"], status, reservation_id=claimed["reservation_id"],
+                                       stage=stage if stage in ("connect", "auth", "data", "validation") else None,
+                                       smtp_code=code if type(code) is int and 100 <= code <= 599 else None)
+            _log(f"admin-code direct send {status}: stage={stage} http={code} "
+                 f"claim={sent_at - started:.1f}s ses={time.monotonic() - sent_at:.1f}s")
+        return fallback
 
     def forget_state_check(self) -> None:
         with self._cache_lock:
@@ -1316,9 +1363,19 @@ class SpaceRequestHandler(BaseHTTPRequestHandler):
     do_HEAD = _handle
 
 
+def _log(line: str) -> None:
+    """One operational line on stdout (Space logs); never pass addresses, codes or keys."""
+    print(line, flush=True)
+
+
 def main() -> None:
-    server = SpaceHTTPServer(("0.0.0.0", 7860), SpaceApplication())
+    application = SpaceApplication()
+    server = SpaceHTTPServer(("0.0.0.0", 7860), application)
     print("LevyQuant web service ready", flush=True)
+    configured = ses_api.settings_from_env(application.environment) is not None
+    present = [name for name in ses_api.ENVIRONMENT_NAMES if application.environment.get(name)]
+    _log("admin codes: direct SES " + ("enabled" if configured else
+         "disabled (settings present: " + (", ".join(present) or "none") + ")"))
     try:
         server.serve_forever()
     except KeyboardInterrupt:

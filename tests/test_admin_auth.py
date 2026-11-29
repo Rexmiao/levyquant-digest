@@ -177,6 +177,22 @@ class AdminAuthTests(unittest.TestCase):
         self.advance(minutes=10)
         self.assertIsNone(self.service.claim_login_message(identifier))
 
+    def test_definite_rejection_returns_reserved_code_to_queue_once(self):
+        identifier = self.request()["challenge_id"]
+        claimed = self.service.claim_login_message(identifier)
+        with self.assertRaises(AdminAuthError):
+            self.service.release_login_message(identifier, reservation_id="x" * 24)
+        self.assertEqual(self.service.release_login_message(identifier, reservation_id=claimed["reservation_id"]),
+                         {"status": "queued"})
+        self.assertEqual(self.store.values[STATE_PATH]["challenges"][0]["message"],
+                         {"status": "queued", "reservation_id": None, "reserved_at": None, "stage": None, "smtp_code": None})
+        self.assertEqual(self.service.pending_login_messages(), [{"id": identifier}])
+        again = self.service.claim_login_message(identifier)
+        self.assertEqual(again["code"], claimed["code"])
+        self.service.mark_login_message(identifier, "uncertain", reservation_id=again["reservation_id"], stage="data")
+        with self.assertRaises(AdminAuthError):
+            self.service.release_login_message(identifier, reservation_id=again["reservation_id"])
+
     def test_lost_reservation_or_otp_consumption_ack_does_not_expose_delivery_or_session(self):
         identifier = self.request()["challenge_id"]
         code = self.code_for(identifier)

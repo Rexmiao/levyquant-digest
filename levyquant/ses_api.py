@@ -39,8 +39,9 @@ class _NoRedirect(HTTPRedirectHandler):
 def settings_from_env(environment) -> dict | None:
     """Return validated direct-send settings, or None when any value is absent or invalid."""
     values = {name: environment.get(name, "") for name in ENVIRONMENT_NAMES}
-    if not all(isinstance(value, str) and value for value in values.values()):
+    if not all(isinstance(value, str) and value.strip() for value in values.values()):
         return None
+    values = {name: value.strip() for name, value in values.items()}  # tolerate pasted whitespace
     sender = values["MAIL_FROM_ADDRESS"].strip().lower()
     if (not _ACCESS_KEY.fullmatch(values["SES_API_ACCESS_KEY_ID"])
             or not _SECRET.fullmatch(values["SES_API_SECRET_ACCESS_KEY"])

@@ -163,30 +163,46 @@ class AppTests(unittest.TestCase):
                     raise outcome["value"]
                 return outcome["value"]
             return send
-        self.app = self.make_app(ses_env, admin_auth_factory=lambda: auth, ses_transport_factory=factory)
+        background = []
+        make = lambda env: self.make_app(env, admin_auth_factory=lambda: auth, ses_transport_factory=factory,
+                                         background=background.append)
+        self.app = make(ses_env)
         login = lambda: self.request("POST", "/api/admin-login/request", {"email": "owner@example.org"}, None)
-        self.assertEqual(login()[0], 200)
-        self.assertEqual(sent, [("owner@example.org", "daily@levyquant.ai")])
-        auth.mark_login_message.assert_called_with("c" * 24, "accepted", reservation_id="r" * 24,
-                                                   stage=None, smtp_code=None)
-        self.github.assert_not_called()
-        # An SES rejection is recorded and pauses direct sending, so the next request uses the worker.
-        outcome["value"] = space_app.ses_api.DeliveryError("rejected", stage="auth", smtp_code=403)
-        login()
-        self.github.assert_not_called()
-        login()
-        self.assertEqual(len(sent), 2)
-        self.github.assert_called_once()
-        # Failure before any outcome (e.g. state unavailable) falls back to the worker.
-        self.app = self.make_app(ses_env, admin_auth_factory=lambda: auth, ses_transport_factory=factory)
-        auth.pending_login_messages.side_effect = StateError("unavailable")
-        login()
-        self.assertEqual(self.github.call_count, 2)
-        # Without valid SES_API_* settings the worker is used, as before.
-        self.app = self.make_app({**ses_env, "MAIL_FROM_ADDRESS": "someone@gmail.com"},
-                                 admin_auth_factory=lambda: auth, ses_transport_factory=factory)
-        login()
-        self.assertEqual((self.github.call_count, len(sent)), (3, 2))
+        run_background = lambda: [background.pop(0)() for _ in list(background)]
+        with patch.object(space_app, "_log") as log:
+            # The response returns before anything is claimed or sent.
+            self.assertEqual(login()[0], 200)
+            auth.claim_login_message.assert_not_called()
+            run_background()
+            self.assertEqual(sent, [("owner@example.org", "daily@levyquant.ai")])
+            auth.mark_login_message.assert_called_with("c" * 24, "accepted", reservation_id="r" * 24,
+                                                       stage=None, smtp_code=250)
+            self.github.assert_not_called()
+            self.assertNotIn("owner@example.org", str(log.call_args_list))
+            self.assertNotIn("123456", str(log.call_args_list))
+            # A definite SES rejection returns the same code to the worker and pauses direct sending.
+            outcome["value"] = space_app.ses_api.DeliveryError("rejected", stage="auth", smtp_code=403)
+            login(); run_background()
+            auth.release_login_message.assert_called_once_with("c" * 24, reservation_id="r" * 24)
+            self.assertEqual(self.github.call_count, 1)
+            login()
+            self.assertEqual((background, len(sent), self.github.call_count), ([], 2, 2))
+            # An uncertain outcome is recorded and never handed to the worker.
+            self.app = make(ses_env)
+            outcome["value"] = space_app.ses_api.DeliveryUncertain("timeout", stage="data")
+            login(); run_background()
+            auth.mark_login_message.assert_called_with("c" * 24, "uncertain", reservation_id="r" * 24,
+                                                       stage="data", smtp_code=None)
+            self.assertEqual(self.github.call_count, 2)
+            # Failure before any outcome (e.g. state unavailable) falls back to the worker.
+            self.app = make(ses_env)
+            auth.pending_login_messages.side_effect = StateError("unavailable")
+            login(); run_background()
+            self.assertEqual(self.github.call_count, 3)
+            # Without valid SES_API_* settings the worker is used directly, as before.
+            self.app = make({**ses_env, "MAIL_FROM_ADDRESS": "someone@gmail.com"})
+            login()
+            self.assertEqual((background, self.github.call_count, len(sent)), ([], 4, 3))
 
     def test_email_login_verification_accepts_only_bounded_code_and_session_response(self):
         auth = Mock()

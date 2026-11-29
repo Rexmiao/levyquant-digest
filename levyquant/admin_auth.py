@@ -361,6 +361,25 @@ class AdminAuthService:
                 return None
         return result
 
+    def release_login_message(self, identifier, *, reservation_id):
+        """Return a reserved code to the queue after a sender proved it was NOT accepted.
+
+        Only for definite non-acceptance (the provider answered with an error or was
+        unreachable), so the GitHub mail worker can still deliver the same code.
+        Never use it after an uncertain outcome.
+        """
+        if (not isinstance(identifier, str) or not _ID.fullmatch(identifier)
+                or not isinstance(reservation_id, str) or not _ID.fullmatch(reservation_id)):
+            raise AdminAuthError("invalid_outcome")
+        def release(state, policy, now):
+            row = next((row for row in state["challenges"] if row["id"] == identifier), None)
+            if (row is None or row["message"]["status"] != "reserved"
+                    or row["message"]["reservation_id"] != reservation_id):
+                raise AdminAuthError("reservation_invalid")
+            row["message"].update(status="queued", reservation_id=None, reserved_at=None, stage=None, smtp_code=None)
+            return {"status": "queued"}
+        return self._mutate(release)
+
     def mark_login_message(self, identifier, status, *, reservation_id, stage=None, smtp_code=None):
         if (not isinstance(identifier, str) or not _ID.fullmatch(identifier)
                 or not isinstance(reservation_id, str) or not _ID.fullmatch(reservation_id)

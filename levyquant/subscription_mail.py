@@ -63,6 +63,18 @@ def _login_claim(value, identifier):
     return recipient, expires
 
 
+def admin_code_message(claimed, recipient, sender):
+    """Build the sign-in code email for a validated claim (shared with the Space's direct SES path)."""
+    text = ("Your Lévy Quant administrator sign-in code is:\n\n" + claimed["code"]
+            + "\n\nThis code expires 10 minutes after it was requested. "
+            "Do not forward or share this code. If you did not request it, ignore this message.\n")
+    html = ("<p>Your Lévy Quant administrator sign-in code is:</p><p><strong>"
+            + claimed["code"] + "</strong></p><p>This code expires 10 minutes after it was requested. "
+            "Do not forward or share this code. If you did not request it, ignore this message.</p>")
+    identity = sha256((claimed["id"] + "\0" + claimed["reservation_id"]).encode("ascii")).hexdigest()
+    return prepare_message(ADMIN_SUBJECT, html, text, sender, recipient, "admin-login-" + identity)
+
+
 def _send_admin_codes(service, transport, sender, password, counts):
     pending = service.pending_login_messages(limit=10)
     if (not isinstance(pending, list) or len(pending) > 10
@@ -81,14 +93,7 @@ def _send_admin_codes(service, transport, sender, password, counts):
         if datetime.now(timezone.utc) >= expires:
             counts["skipped"] += 1
             continue
-        text = ("Your Lévy Quant administrator sign-in code is:\n\n" + claimed["code"]
-                + "\n\nThis code expires 10 minutes after it was requested. "
-                "Do not forward or share this code. If you did not request it, ignore this message.\n")
-        html = ("<p>Your Lévy Quant administrator sign-in code is:</p><p><strong>"
-                + claimed["code"] + "</strong></p><p>This code expires 10 minutes after it was requested. "
-                "Do not forward or share this code. If you did not request it, ignore this message.</p>")
-        identity = sha256((claimed["id"] + "\0" + claimed["reservation_id"]).encode("ascii")).hexdigest()
-        message = prepare_message(ADMIN_SUBJECT, html, text, sender, recipient, "admin-login-" + identity)
+        message = admin_code_message(claimed, recipient, sender)
         status, stage, code = _submit(transport, message, sender, password)
         service.mark_login_message(claimed["id"], status, reservation_id=claimed["reservation_id"],
                                    stage=stage, smtp_code=code)
