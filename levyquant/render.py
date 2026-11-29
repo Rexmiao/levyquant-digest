@@ -43,6 +43,105 @@ _LABELS = {
 }
 
 
+_ODDS_LABELS = {
+    "en": {
+        "heading": "FED RATE ODDS · PREDICTION MARKETS",
+        "meeting": "FOMC decision · {date}",
+        "outcome": "Outcome",
+        "outcomes": {"cut_gt25": "Cut 50 bp or more", "cut25": "Cut 25 bp", "hold": "No change",
+                     "hike25": "Hike 25 bp", "hike_gt25": "Hike 50 bp or more"},
+        "note": ("Market-implied probabilities read from Kalshi and Polymarket at {time} "
+                 "(midpoint of best bid and ask, or last trade). These are traders' prices, "
+                 "not a Lévy Quant forecast or investment advice."),
+    },
+    "zh-CN": {
+        "heading": "美联储利率预期 · 预测市场",
+        "meeting": "议息决议 · {date}",
+        "outcome": "结果",
+        "outcomes": {"cut_gt25": "降息 50 个基点及以上", "cut25": "降息 25 个基点", "hold": "维持不变",
+                     "hike25": "加息 25 个基点", "hike_gt25": "加息 50 个基点及以上"},
+        "note": ("以上为 {time} 从 Kalshi 和 Polymarket 读取的市场隐含概率（最优买卖价中点，"
+                 "或最近成交价）。这是交易者的报价，不是 Lévy Quant 的预测，也不构成投资建议。"),
+    },
+}
+_MONTH_ABBR = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def format_probability(value: object) -> str:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+        return "—"
+    if value < 0.01:
+        return "<1%"
+    if value > 0.99:
+        return ">99%"
+    return f"{round(value * 100)}%"
+
+
+def _meeting_label(day: str, language: str) -> str:
+    try:
+        moment = datetime.strptime(day, "%Y-%m-%d")
+    except (TypeError, ValueError):
+        return ""
+    if language == "zh-CN":
+        return f"{moment.year}年{moment.month}月{moment.day}日"
+    return f"{_MONTH_ABBR[moment.month - 1]} {moment.day}, {moment.year}"
+
+
+def _render_fed_odds(snapshot: object, language: str) -> tuple[list[str], list[str]]:
+    """Render deterministic venue quotes; no model text reaches this block."""
+    if not isinstance(snapshot, dict):
+        return [], []
+    labels = _ODDS_LABELS[language]
+    meetings = []
+    for meeting in _records(snapshot.get("meetings")):
+        date = _meeting_label(meeting.get("meeting_date"), language)
+        rows = [row for row in _records(meeting.get("outcomes")) if row.get("key") in labels["outcomes"]]
+        if date and rows:
+            meetings.append((date, meeting, rows))
+    if not meetings:
+        return [], []
+    cell = 'padding:5px 8px;border-bottom:1px solid #eceff1;font-size:13px;line-height:1.4;'
+    html_parts = [
+        '<tr data-digest-block="prediction-markets"><td style="padding:25px 0 8px;border-bottom:1px solid #dadce0;">'
+        '<h2 style="margin:0;font-size:16px;line-height:1.4;font-weight:700;'
+        f'letter-spacing:0.25px;">{_html(labels["heading"])}</h2></td></tr><tr><td style="padding:4px 0 0;">'
+    ]
+    text_parts = [labels["heading"], "-" * 36]
+    for date, meeting, rows in meetings:
+        title = labels["meeting"].format(date=date)
+        venues = []
+        for name, key in (("Kalshi", "kalshi_url"), ("Polymarket", "polymarket_url")):
+            url = _safe_url(meeting.get(key))
+            venues.append((name, url))
+        header = "".join(
+            f'<th align="right" style="{cell}font-weight:700;">'
+            + (f'<a href="{escape(url, quote=True)}" target="_blank" rel="noopener noreferrer" '
+               f'style="color:#1a73e8;text-decoration:underline;">{name}</a>' if url else name)
+            + '</th>' for name, url in venues)
+        html_parts.append(
+            f'<p style="margin:12px 0 4px;font-size:14px;font-weight:bold;">{_html(title)}</p>'
+            '<table role="presentation" cellpadding="0" cellspacing="0" border="0" '
+            'style="border-collapse:collapse;width:100%;max-width:480px;">'
+            f'<tr><th align="left" style="{cell}font-weight:700;">{_html(labels["outcome"])}</th>{header}</tr>'
+        )
+        text_parts.append(f"- {title}")
+        for row in rows:
+            name = labels["outcomes"][row["key"]]
+            kalshi, polymarket = format_probability(row.get("kalshi")), format_probability(row.get("polymarket"))
+            html_parts.append(
+                f'<tr><td style="{cell}">{_html(name)}</td>'
+                f'<td align="right" style="{cell}">{_html(kalshi)}</td>'
+                f'<td align="right" style="{cell}">{_html(polymarket)}</td></tr>'
+            )
+            text_parts.append(f"  {name}: Kalshi {kalshi} · Polymarket {polymarket}")
+        html_parts.append('</table>')
+        text_parts.extend(f"  {name}: {url}" for name, url in venues if url)
+    note = labels["note"].format(time=format_new_york_time(snapshot.get("as_of")))
+    html_parts.append(f'<p style="margin:8px 0 6px;color:#5f6368;font-size:12px;line-height:1.6;">{_html(note)}</p></td></tr>')
+    text_parts.extend([note, ""])
+    return html_parts, text_parts
+
+
 def _text(value: object) -> str:
     if value is None:
         return ""
@@ -178,6 +277,9 @@ def _render_digest_body(digest: dict, articles: list[dict]) -> tuple[list[str], 
     if subtitle:
         text_parts.append(subtitle)
     text_parts.extend([f'{labels["cutoff"]}: {cutoff}', ""])
+    odds_html, odds_text = _render_fed_odds(digest.get("prediction_markets"), language)
+    html_parts.extend(odds_html)
+    text_parts.extend(odds_text)
 
     linked_ids = set()
     item_count = 0

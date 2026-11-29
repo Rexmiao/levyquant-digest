@@ -458,6 +458,71 @@ class InputAndPipelineTests(unittest.TestCase):
             diagnostic("other_moomoo", "disabled", enabled=False, parsed=0, dated=0, eligible=0, selected=0)]
         return sources, defaults
 
+    def grouped_articles(self):
+        articles = []
+        for number, section in enumerate(("macro", "company", "china_hk", "quant_research", "company_sector")):
+            article = deepcopy(ARTICLE)
+            article.update(id=f"canonical-{section}", title=f"Release {number}", section=section,
+                           url=f"https://www.federalreserve.gov/policy-{number}.htm",
+                           summary=f"{QUOTE} Item {number}.", source_text=f"{QUOTE} Item {number}.")
+            articles.append(article)
+        self.collection_articles = articles
+
+    def editor_for_group(self, articles, **kwargs):
+        return {"sections": [{"id": "geopolitics_macro", "items": [{
+            "title": article["title"], "summary": article["content"], "analysis": "",
+            "source_ids": [article["id"]], "evidence": [{"source_id": article["id"], "quote": article["content"]}],
+            "event_time": None} for article in articles]}]}
+
+    def test_editor_runs_once_per_disjoint_input_group_and_merges(self):
+        self.grouped_articles()
+        self.generate.side_effect = self.editor_for_group
+        daily.run(self.config, "preview", self.environment, self.root / "outputs")
+        groups = [{article["section"] for article in call.args[0]} for call in self.generate.call_args_list]
+        self.assertEqual(groups, [{"macro"}, {"company", "company_sector"}, {"china_hk", "quant_research"}])
+        prompts = [call.kwargs["prompt"] for call in self.generate.call_args_list]
+        self.assertTrue(all("Item target for this request" in prompt for prompt in prompts))
+        text = TestStore(self.root / "outputs/preview-state").load(PATH)["text"]
+        for number in range(5):
+            self.assertIn(f"Release {number}", text)
+        self.assertNotIn("Part of the editorial selection was unavailable", text)
+
+    def test_one_failed_group_keeps_the_others_and_all_failed_groups_stop(self):
+        self.grouped_articles()
+        def flaky(articles, **kwargs):
+            if articles[0]["section"] == "company":
+                raise daily.EditorError("offline failure", error_code="model_network_error")
+            return self.editor_for_group(articles)
+        self.generate.side_effect = flaky
+        daily.run(self.config, "preview", self.environment, self.root / "outputs")
+        text = TestStore(self.root / "outputs/preview-state").load(PATH)["text"]
+        self.assertIn("Release 0", text)
+        self.assertNotIn("Release 1", text)
+        self.assertIn("Part of the editorial selection was unavailable", text)
+        self.generate.side_effect = daily.EditorError("offline failure", error_code="model_network_error")
+        with self.assertRaises(daily.EditorError):
+            daily.run(self.config, "preview", self.environment, self.root / "outputs-failed")
+
+    def test_prediction_market_block_is_optional_and_never_blocks_the_edition(self):
+        snapshot = {"as_of": "2026-11-25T11:45:00+00:00", "meetings": [{
+            "meeting_date": "2026-12-09", "kalshi_url": "https://kalshi.com/markets/kxfeddecision", "polymarket_url": "",
+            "outcomes": [{"key": "hold", "kalshi": 0.4, "polymarket": None}]}]}
+        odds = patch("levyquant.daily.collect_fed_odds", return_value=snapshot).start()
+        daily.run(self.config, "preview", self.environment, self.root / "outputs")
+        odds.assert_not_called()  # off unless configured
+        self.assertNotIn("FED RATE ODDS", TestStore(self.root / "outputs/preview-state").load(PATH)["html"])
+        config = {**self.config, "prediction_markets": True}
+        daily.run(config, "preview", self.environment, self.root / "outputs-on")
+        odds.assert_called_once()
+        value = TestStore(self.root / "outputs-on/preview-state").load(PATH)
+        self.assertIn("FED RATE ODDS", value["html"])
+        self.assertIn("No change: Kalshi 40% · Polymarket —", value["text"])
+        odds.return_value = None
+        daily.run(config, "preview", self.environment, self.root / "outputs-none")
+        self.assertNotIn("FED RATE ODDS", TestStore(self.root / "outputs-none/preview-state").load(PATH)["html"])
+        with self.assertRaises(daily.ConfigurationError):
+            daily.validate_config({**self.config, "prediction_markets": "yes"})
+
     def test_new_copy_uses_fixed_english_month_subject_and_unpersonalized_footer_slot(self):
         self.assertEqual(daily._briefing_subject("2026-11-26"), "Lévy Quant Morning Briefing — November 26, 2026")
         self.assertEqual(daily._briefing_subject("2027-01-01"), "Lévy Quant Morning Briefing — January 1, 2027")

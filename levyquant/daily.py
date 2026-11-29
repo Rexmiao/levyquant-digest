@@ -13,13 +13,15 @@ import re
 import sys
 from zoneinfo import ZoneInfo
 
-from .editor import EditorError, editor_to_digest, generate_editor, translate_digest
+from . import editor as editor_module
+from .editor import EditorError, editor_to_digest, generate_editor, merge_editors, translate_digest
 from .delivery_reports import COUNT_FIELDS, ERROR_TYPES, RESULT_CODES, SUMMARY_FIELDS, record_run_report, summarize_edition
 from .feeds import DIAGNOSTIC_STATUSES, collect_sources
 from .render import RECIPIENT_FOOTER_SLOT, _safe_url, render_bilingual_digest, render_digest
 from .smtp_delivery import (DeliveryError, DeliveryUncertain, SMTPSession, mail_settings_from_env,
                             prepare_message, send_one)
 from .archive import publish_edition
+from .prediction_markets import collect_fed_odds
 from .sources import enrich_articles
 from .source_settings import (
     MOOMOO_SOURCE_ID, default_moomoo_queries, read_moomoo_settings, validate_moomoo_snapshot,
@@ -35,6 +37,29 @@ FREE_MODEL = "gemini-3.5-flash-lite"
 DELIVERY_BATCH_SIZE = 10
 # Longer editions take longer to generate; editor/translation accept up to 180 s.
 GEMINI_TIMEOUT_SECONDS = 150
+# At most 12 Gemini requests per minute (free-tier per-minute limits are low).
+GEMINI_REQUEST_SPACING_SECONDS = 5.0
+# Disjoint editor input groups by source section. ``None`` takes any section not
+# listed elsewhere. Each group is one editor request (plus at most one repair).
+EDITOR_GROUPS = (
+    ("macro", frozenset({"macro"}), "U.S. and global macro, policy and markets"),
+    ("company", frozenset({"company", "company_sector"}), "company, sector and SEC filing"),
+    ("other", None, "China / Hong Kong, quant research and podcast"),
+)
+# Extra instruction per group; flash-lite tends to answer Chinese inputs in Chinese.
+EDITOR_GROUP_NOTES = {
+    "other": " Many of these inputs are in Chinese: still write every title, summary and analysis in English "
+             "(translate the meaning); keep a Chinese title only when copying the source's original title exactly.",
+}
+EDITOR_GROUP_TARGET = "6 to 10"
+
+
+def editor_group(article: dict) -> str:
+    section = article.get("section") or "company"
+    for name, sections, _ in EDITOR_GROUPS:
+        if sections is not None and section in sections:
+            return name
+    return next(name for name, sections, _ in EDITOR_GROUPS if sections is None)
 
 
 class ConfigurationError(RuntimeError):
@@ -93,6 +118,8 @@ def validate_config(config: dict) -> None:
         raise ConfigurationError("This deployment expects the confirmed New York / English configuration")
     if type(config.get("include_chinese_translation", False)) is not bool:
         raise ConfigurationError("The Chinese translation setting must be a boolean")
+    if type(config.get("prediction_markets", False)) is not bool:
+        raise ConfigurationError("The prediction-market setting must be a boolean")
     if config.get("model") != FREE_MODEL:
         raise ConfigurationError("Model is not the reviewed free-tier candidate; no alternate model will be used")
     for name, minimum, maximum in (("lookback_hours", 1, 168), ("max_items_per_source", 1, 100),
@@ -581,6 +608,17 @@ def _publish_sent_edition(store, edition: dict, history: dict, *, now: datetime,
 
 
 def run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_settings=None) -> dict:
+    # Several editor and translation requests run back to back; spacing them
+    # keeps one edition under the free tier's per-minute request cap.
+    previous = editor_module.REQUEST_SPACING_SECONDS
+    editor_module.REQUEST_SPACING_SECONDS = GEMINI_REQUEST_SPACING_SECONDS
+    try:
+        return _run(config, mode, environment, output, moomoo_settings=moomoo_settings)
+    finally:
+        editor_module.REQUEST_SPACING_SECONDS = previous
+
+
+def _run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_settings=None) -> dict:
     config = dict(config)
     config["sender"] = environment.get("SMTP_USERNAME") or config.get("sender")
     recipients = preflight(config, mode, environment)
@@ -684,16 +722,35 @@ def run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_sett
                    "omit financial figures and calendar claims that require those records; never infer estimates or dates. "
                    "An abstract supports only a description of the authors' stated research, not a replication or investment conclusion. "
                    "Podcast show notes or episode descriptions support only those published descriptions; audio has not been listened to or transcribed. "
-                   "Edition size: when the inputs support it, aim for roughly 18 to 25 items in total across sections; include every "
-                   "distinct, source-supported item that is directly relevant to U.S. macro and policy, U.S. equities, quant research or "
-                   "China macro and markets, rather than only the few most important ones. If a usable story's headline or excerpt "
-                   "contains financial figures that cannot be shown, keep the story and describe it qualitatively without those "
-                   "figures, using only the source's own wording; omit it only when nothing substantive remains. "
+                   "Include every distinct, source-supported item that is directly relevant to U.S. macro and policy, U.S. equities, "
+                   "quant research or China macro and markets, rather than only the few most important ones. If a usable story's "
+                   "headline or excerpt contains financial figures that cannot be shown, keep the story and describe it qualitatively "
+                   "without those figures, using only the source's own wording; omit it only when nothing substantive remains. "
                    "Do not add unrelated general news to reach the target.")
         if public:
-            editor = generate_editor(public, api_key=environment["GEMINI_API_KEY"], model=config["model"],
-                                     prompt=prompt, history=history["events"], max_output_tokens=config["max_output_tokens"],
-                                     timeout=GEMINI_TIMEOUT_SECONDS)
+            # One request per input group: a single flash-lite call reliably writes
+            # only about ten items, whatever the target. Groups are disjoint, so
+            # each item still cites only its own group's articles.
+            parts, failures = [], []
+            for name, sections, focus in EDITOR_GROUPS:
+                group = [article for article in public if editor_group(article) == name]
+                if not group:
+                    continue
+                group_prompt = (prompt + f"\nThis request covers only the {focus} inputs; the rest of the edition is written "
+                                f"separately. Item target for this request: about {EDITOR_GROUP_TARGET} items when the inputs "
+                                "support it. Place each item in its most relevant section." + EDITOR_GROUP_NOTES.get(name, ""))
+                try:
+                    parts.append(generate_editor(group, api_key=environment["GEMINI_API_KEY"], model=config["model"],
+                                                 prompt=group_prompt, history=history["events"],
+                                                 max_output_tokens=config["max_output_tokens"], timeout=GEMINI_TIMEOUT_SECONDS))
+                except EditorError as error:
+                    failures.append(error)
+            if not parts or not any(section.get("items") for part in parts for section in part.get("sections", [])):
+                if failures:
+                    raise failures[0]
+            if failures:
+                notices = notices + ["Part of the editorial selection was unavailable for this edition."]
+            editor = merge_editors(parts, public)
             digest = editor_to_digest(editor, public, date=date, cutoff=now.isoformat(),
                                       language="en", mode="live", edition=config["edition"], coverage_warnings=notices)
             if not isinstance(digest, dict) or not isinstance(digest.get("sections"), list) or digest.get("mode") != "live":
@@ -710,6 +767,11 @@ def run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_sett
             notices, [article for article in public if article["id"] in cited],
             source_gaps=bool(warnings or enrichment_warnings), shortened=bool(context_warnings),
             extra_notices=[note for note in digest.get("coverage_warnings", []) if note not in notices])
+        if config.get("prediction_markets") is True:
+            # Venue quotes only; a fetch failure leaves the block out, never the edition.
+            odds = collect_fed_odds(now=now)
+            if odds:
+                digest["prediction_markets"] = odds
         if config.get("include_chinese_translation"):
             chinese = translate_digest(digest, api_key=environment["GEMINI_API_KEY"],
                                        model=config["model"], max_output_tokens=config["max_output_tokens"],

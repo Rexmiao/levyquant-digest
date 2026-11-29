@@ -10,6 +10,7 @@ from urllib.error import HTTPError, URLError
 from levyquant.editor import (
     DEFAULT_MODEL, HEADLINE_ONLY_SUMMARY, EditorError, EditorValidationError, editor_to_digest,
     generate_editor, load_editor_schema, validate_editor, translate_digest, SECTION_IDS, SECTION_TITLES,
+    TRANSLATION_ATTEMPTS, TRANSLATION_CHUNK_SIZE, GeneratedEditor, merge_editors,
 )
 from levyquant.render import render_digest
 
@@ -45,6 +46,54 @@ class EditorTests(unittest.TestCase):
         schema = load_editor_schema()
         self.assertFalse(schema["additionalProperties"])
         self.assertEqual(len(schema["properties"]["sections"]["items"]["properties"]["id"]["enum"]), 11)
+
+    def test_merge_editors_keeps_group_items_drops_repeated_text_and_sums_metadata(self):
+        second_quote = "A second paper studies momentum."
+        self.articles.append({**self.articles[0], "id": "art0002", "title": "Momentum study", "summary": second_quote})
+        item = self.editor["sections"][0]["items"][0]
+        other = {**deepcopy(item), "title": "Momentum study", "summary": second_quote, "source_ids": ["art0002"],
+                 "evidence": [{"source_id": "art0002", "quote": second_quote}]}
+        first = GeneratedEditor({"sections": [{"id": "quant_research", "items": [deepcopy(item)]}]},
+                                requests=2, discarded_items=1, discarded_error_codes=("unsupported_numeric_claim",))
+        second = GeneratedEditor({"sections": [{"id": "geopolitics_macro", "items": [deepcopy(item)]},
+                                               {"id": "quant_research", "items": [other]}]}, requests=1)
+        merged = merge_editors([first, second], self.articles)
+        self.assertEqual([section["id"] for section in merged["sections"]], ["quant_research"])
+        self.assertEqual([entry["title"] for entry in merged["sections"][0]["items"]], ["A method comparison", "Momentum study"])
+        self.assertEqual(merged.generation_metadata, {"requests": 3, "discarded_items": 2,
+                         "discarded_error_codes": ("duplicate_item", "unsupported_numeric_claim")})
+        broken = {"sections": [{"id": "quant_research", "items": [{**deepcopy(item), "source_ids": ["missing"]}]}]}
+        with self.assertRaises(EditorValidationError):
+            merge_editors([broken], self.articles)
+
+    def test_repair_that_returns_fewer_items_keeps_the_salvaged_first_draft(self):
+        bad = deepcopy(self.editor["sections"][0]["items"][0])
+        bad.update(title="An unsupported figure", summary="The method uses 999 observations.")
+        first = {"sections": [{"id": "quant_research", "items": [deepcopy(self.editor["sections"][0]["items"][0]), bad]}]}
+        for repaired in ({"sections": []}, {"sections": [{"id": "quant_research", "items": [bad]}]}):
+            with self.subTest(repaired=repaired):
+                with patch("levyquant.editor._OPEN", side_effect=[self.response(first), self.response(repaired)]) as opened:
+                    result = generate_editor(self.articles, api_key=self.key, prompt="Digest")
+                self.assertEqual(opened.call_count, 2)
+                self.assertEqual([item["title"] for item in result["sections"][0]["items"]], ["A method comparison"])
+                self.assertEqual(result.generation_metadata["discarded_items"], 1)
+        with patch("levyquant.editor._OPEN", side_effect=[self.response(first), self.response(self.editor)]):
+            result = generate_editor(self.articles, api_key=self.key, prompt="Digest")
+        self.assertEqual(result.generation_metadata["discarded_items"], 0)  # equal size: the repair wins
+
+    def test_english_edition_rejects_chinese_prose_but_keeps_original_titles_and_quotes(self):
+        item = self.editor["sections"][0]["items"][0]
+        for change in ({"title": "方法比较"}, {"summary": "研究人员比较了线性方法。"},
+                       {"analysis": "需要更多样本外测试。"}):
+            with self.subTest(change=change):
+                candidate = deepcopy(self.editor)
+                candidate["sections"][0]["items"][0].update(change)
+                report = validate_editor(candidate, self.articles)
+                self.assertFalse(report["valid"])
+                self.assertIn("non_english_text", {error["code"] for error in report["errors"]})
+        self.articles[0]["title"] = "线性方法比较"
+        item.update(title="线性方法比较", analysis="The authors call it “稳健方法” in their abstract.")
+        self.assertTrue(validate_editor(self.editor, self.articles)["valid"])
 
     def test_headline_only_source_cannot_be_expanded_into_inferred_detail(self):
         title = "Example Company announces a research partnership"
@@ -440,7 +489,7 @@ class TranslationTests(unittest.TestCase):
 
     def object_for(self, payload):
         context = json.loads(payload["contents"][0]["parts"][0]["text"])
-        return {"translations": [{"key": row["key"], "text": self.words[row["text"]]} for row in context["texts"]]}
+        return {"translations": {key: self.words[text] for key, text in context["texts"].items()}}
 
     def answer(self, payload, *args):
         return json.dumps(self.object_for(payload), ensure_ascii=False)
@@ -471,7 +520,11 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(result["sections"][0]["items"][0]["summary"], "研究人员使用120个观测值。")
         self.assertEqual(result["coverage_warnings"], ["仅使用来源摘要。"])
         self.assertEqual((result["date"], result["cutoff"]), (original["date"], original["cutoff"]))
-        sent = json.dumps(model.call_args.args[0], ensure_ascii=False)
+        request = model.call_args.args[0]
+        keys = list(json.loads(request["contents"][0]["parts"][0]["text"])["texts"])
+        schema = request["generationConfig"]["responseJsonSchema"]["properties"]["translations"]
+        self.assertEqual((schema["required"], list(schema["properties"]), schema["additionalProperties"]), (keys, keys, False))
+        sent = json.dumps(request, ensure_ascii=False)
         self.assertNotIn(second["title"], sent)
         self.assertNotIn("Original English evidence", sent)
         self.assertNotIn("original-source-id", sent)
@@ -482,16 +535,100 @@ class TranslationTests(unittest.TestCase):
                 def invalid(payload, *args):
                     value = self.object_for(payload)
                     rows = value["translations"]
-                    if defect == "missing": rows.pop()
-                    elif defect == "reordered": rows.reverse()
-                    elif defect == "duplicate": rows[-1]["key"] = rows[0]["key"]
-                    elif defect == "extra": rows[0]["url"] = "https://invented.example"
+                    keys = list(rows)
+                    if defect == "missing": rows.pop(keys[-1])
+                    elif defect == "reordered":  # translations attached to the wrong keys
+                        value["translations"] = dict(zip(keys, reversed(list(rows.values()))))
+                    elif defect == "duplicate": rows["s9.i9.title"] = rows[keys[0]]
+                    elif defect == "extra": value["url"] = "https://invented.example"
                     return "not JSON" if defect == "not_json" else json.dumps(value)
                 with patch("levyquant.editor._request_model", side_effect=invalid) as model:
                     with self.assertRaises(EditorError) as caught:
                         self.translate()
-                self.assertEqual(model.call_count, 2)
+                self.assertEqual(model.call_count, TRANSLATION_ATTEMPTS)
                 self.assertEqual(caught.exception.error_code, "translation_validation_failed")
+
+    def test_long_editions_translate_in_chunks_and_retry_only_the_bad_chunk(self):
+        item = self.digest["sections"][0]["items"][0]
+        items = []
+        for number in range(TRANSLATION_CHUNK_SIZE):  # 3 fields each -> three chunks
+            copy = deepcopy(item)
+            copy["title"] = f"Method comparison {number}"
+            self.words[copy["title"]] = f"方法比较 {number}"
+            items.append(copy)
+        self.digest["sections"][0]["items"] = items
+        calls = []
+        def flaky(payload, *args):
+            context = json.loads(payload["contents"][0]["parts"][0]["text"])
+            calls.append(list(context["texts"]))
+            value = self.object_for(payload)
+            if len(calls) == 2:
+                value["translations"].pop(calls[-1][0])  # missing key
+            return json.dumps(value, ensure_ascii=False)
+        with patch("levyquant.editor._request_model", side_effect=flaky):
+            result = self.translate()
+        self.assertTrue(all(len(keys) <= TRANSLATION_CHUNK_SIZE for keys in calls))
+        self.assertEqual(calls[1], calls[2])  # only the failed chunk was sent again
+        targets = sum(len(keys) for keys in calls) - len(calls[1])
+        self.assertEqual(targets, len(items) * 3 + 1)
+        self.assertEqual([entry["title"] for entry in result["sections"][0]["items"]],
+                         [f"方法比较 {number}" for number in range(len(items))])
+        self.assertEqual(result["coverage_warnings"], ["仅使用来源摘要。"])
+
+        def last_chunk_always_bad(payload, *args):
+            value = self.object_for(payload)
+            context = json.loads(payload["contents"][0]["parts"][0]["text"])
+            if any(key.startswith("coverage.") for key in context["texts"]):
+                value["translations"].pop(next(iter(value["translations"])))
+            return json.dumps(value, ensure_ascii=False)
+        original = deepcopy(self.digest)
+        with patch("levyquant.editor._request_model", side_effect=last_chunk_always_bad):
+            with self.assertRaises(EditorError) as caught:
+                self.translate()
+        self.assertEqual(caught.exception.error_code, "translation_validation_failed")
+        self.assertEqual(self.digest, original)
+
+    def test_headline_only_titles_with_figures_stay_in_their_original_wording(self):
+        item = self.digest["sections"][0]["items"][0]
+        title = "NVIDIA Options: On November 27th, 3.81 Million Contracts Were Traded"
+        item.update(title=title, summary=HEADLINE_ONLY_SUMMARY, analysis="")
+        self.words[HEADLINE_ONLY_SUMMARY] = "仅含标题；请打开原始来源了解详情。"
+        with patch("levyquant.editor._request_model", side_effect=self.answer) as model:
+            result = self.translate()
+        self.assertEqual(result["sections"][0]["items"][0]["title"], title)
+        self.assertNotIn(title, json.dumps(model.call_args.args[0]))
+        item["title"] = "Example Company announces a research partnership"
+        self.words[item["title"]] = "示例公司宣布研究合作"
+        with patch("levyquant.editor._request_model", side_effect=self.answer):
+            self.assertEqual(self.translate()["sections"][0]["items"][0]["title"], "示例公司宣布研究合作")
+
+    def test_english_month_dates_match_chinese_dates_but_scale_changes_still_fail(self):
+        source = "Microsoft Options: On November 27th, 296.13K Contracts Were Traded, With 3.53 Million Open Interest"
+        title = self.digest["sections"][0]["items"][0]
+        title["title"] = source
+        for good in ("微软期权：11月27日成交296.13K张合约，未平仓合约3.53 million张",
+                     "微软期权：November 27 成交296.13K张合约，未平仓合约3.53 million张"):
+            self.words[source] = good
+            with self.subTest(good=good), patch("levyquant.editor._request_model", side_effect=self.answer):
+                self.assertEqual(self.translate()["sections"][0]["items"][0]["title"], good)
+        for wrong in ("微软期权：11月27日成交296.13万张合约，未平仓合约353万张",
+                      "微软期权：11月28日成交296.13K张合约，未平仓合约3.53 million张"):
+            self.words[source] = wrong
+            with self.subTest(wrong=wrong), patch("levyquant.editor._request_model", side_effect=self.answer):
+                with self.assertRaises(EditorError):
+                    self.translate()
+        title["title"] = "Hong Kong gold imports surge in October; exports fell since May"
+        self.words[title["title"]] = "香港10月黄金进口激增；出口自5月以来下降"
+        with patch("levyquant.editor._request_model", side_effect=self.answer):
+            self.assertEqual(self.translate()["sections"][0]["items"][0]["title"], self.words[title["title"]])
+        self.words[title["title"]] = "香港11月黄金进口激增；出口自5月以来下降"
+        with patch("levyquant.editor._request_model", side_effect=self.answer):
+            with self.assertRaises(EditorError):
+                self.translate()
+        title["title"] = "Report due Nov. 27, 2026 as the board may 3 times review it"
+        self.words[title["title"]] = "报告将于2026年11月27日提交，董事会可能审议3次"
+        with patch("levyquant.editor._request_model", side_effect=self.answer):
+            self.assertEqual(self.translate()["sections"][0]["items"][0]["title"], self.words[title["title"]])
 
     def test_numeric_sign_percent_currency_and_scale_are_literal_not_reinterpreted(self):
         source = "The rate is -2.5% and the total is $12 million."
@@ -505,11 +642,12 @@ class TranslationTests(unittest.TestCase):
             with self.subTest(wrong=wrong):
                 def altered(payload, *args):
                     value = self.object_for(payload)
-                    next(row for row in value["translations"] if row["key"].endswith(".summary"))["text"] = wrong
+                    summary = next(key for key in value["translations"] if key.endswith(".summary"))
+                    value["translations"][summary] = wrong
                     return json.dumps(value)
                 with patch("levyquant.editor._request_model", side_effect=altered) as model:
                     with self.assertRaises(EditorError): self.translate()
-                self.assertEqual(model.call_count, 2)
+                self.assertEqual(model.call_count, TRANSLATION_ATTEMPTS)
 
     def test_original_iso_timestamp_and_renderer_event_suffix_are_preserved(self):
         item = self.digest["sections"][0]["items"][0]
@@ -535,17 +673,17 @@ class TranslationTests(unittest.TestCase):
             with self.subTest(wrong=wrong):
                 def invalid(payload, *args):
                     value = self.object_for(payload)
-                    value["translations"][0]["text"] = wrong
+                    value["translations"][next(iter(value["translations"]))] = wrong
                     return json.dumps(value)
                 with patch("levyquant.editor._request_model", side_effect=invalid) as model:
                     with self.assertRaises(EditorError): self.translate()
-                self.assertEqual(model.call_count, 2)
+                self.assertEqual(model.call_count, TRANSLATION_ATTEMPTS)
         calls = []
         def repaired(payload, *args):
             calls.append(deepcopy(payload))
             value = self.object_for(payload)
             if len(calls) == 1:
-                value["translations"][0]["text"] = "错误 https://invented.example/private-marker"
+                value["translations"][next(iter(value["translations"]))] = "错误 https://invented.example/private-marker"
             return json.dumps(value)
         with patch("levyquant.editor._request_model", side_effect=repaired):
             self.assertEqual(self.translate()["language"], "zh-CN")
