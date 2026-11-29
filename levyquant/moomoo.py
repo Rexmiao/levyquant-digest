@@ -24,6 +24,9 @@ from .render import _safe_url
 ENDPOINT = "https://ai-news-search.moomoo.com/news_search"
 USER_AGENT = "moomoo-news-search/0.0.2 (Skill)"
 DEFAULT_MAX_RESPONSE_BYTES = 1024 * 1024
+# Keyword rows per run. Each is one sequential search inside the source timeout
+# (measured ~0.35 s each on 2026-11-29, so 8 take ~3 s of the 20 s budget).
+MAX_QUERIES = 8
 _ERROR_CODES = frozenset({"invalid_configuration", "http_error", "redirect_rejected",
     "source_timeout", "source_bytes_exceeded", "invalid_response", "api_error", "network_error"})
 _NUMERIC_DATE = re.compile(r"[+-]?\d+(?:\.\d+)?")
@@ -47,7 +50,7 @@ def _configuration(source: dict, timeout: float) -> tuple[list[str], int, str, i
         raise MoomooSourceError("invalid_configuration")
     queries, size = source.get("queries"), source.get("search_size", 5)
     language, cap = source.get("language", "en"), source.get("max_response_bytes", DEFAULT_MAX_RESPONSE_BYTES)
-    if (not isinstance(queries, list) or not 1 <= len(queries) <= 4
+    if (not isinstance(queries, list) or not 1 <= len(queries) <= MAX_QUERIES
             or any(not isinstance(query, str) or not query.strip() or len(query) > 200
                    or any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in query) for query in queries)
             or type(size) is not int or not 1 <= size <= 10
@@ -193,7 +196,7 @@ def _canonical_url(raw: str) -> str:
 
 
 def fetch_moomoo_source(source: dict, timeout: float) -> list[dict]:
-    """Search 1–4 configured public queries within one time/byte budget.
+    """Search 1–MAX_QUERIES configured public queries within one time/byte budget.
 
     ``queries`` is required; ``search_size`` defaults to 5 (1–10), ``language``
     to en, and ``max_response_bytes`` to 1 MiB (may only be reduced). No retry,

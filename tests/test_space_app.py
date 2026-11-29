@@ -490,7 +490,7 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.store.save.call_count, before + 1)
 
     def test_invalid_moomoo_requests_are_rejected_before_state_access(self):
-        for body in ({}, {"queries": [], "revision": 0}, {"queries": ["x"] * 5, "revision": 0},
+        for body in ({}, {"queries": [], "revision": 0}, {"queries": ["x"] * 9, "revision": 0},
                      {"queries": ["x\nsecret"], "revision": 0}, {"queries": ["x" * 201], "revision": 0},
                      {"queries": ["x"], "revision": True}, {"queries": ["x"], "revision": -1},
                      {"queries": ["x"], "revision": 0, "url": "https://untrusted.example"}):

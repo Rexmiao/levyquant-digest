@@ -46,7 +46,8 @@ class SettingsTests(unittest.TestCase):
         for name in ses_api.ENVIRONMENT_NAMES:
             self.assertIsNone(ses_api.settings_from_env({**ENV, name: ""}))
         for name, value in (("MAIL_FROM_ADDRESS", "daily@gmail.com"), ("SES_API_REGION", "us-east-1/../x"),
-                            ("SES_API_ACCESS_KEY_ID", "not-a-key"), ("SES_API_SECRET_ACCESS_KEY", "short")):
+                            ("SES_API_ACCESS_KEY_ID", "not-a-key"), ("SES_API_ACCESS_KEY_ID", "ASIA" + "B" * 16),
+                            ("SES_API_SECRET_ACCESS_KEY", "short")):
             self.assertIsNone(ses_api.settings_from_env({**ENV, name: value}))
 
     def test_signed_request_targets_ses_v2_and_never_contains_the_secret(self):
@@ -87,6 +88,30 @@ class TransportTests(unittest.TestCase):
                 self.send(HTTPError("https://example", code, "x", {}, None))
             self.assertNotIsInstance(caught.exception, DeliveryUncertain)
             self.assertEqual((caught.exception.stage, caught.exception.smtp_code), (stage, code))
+
+    def test_rejection_keeps_only_the_aws_error_type_name(self):
+        from email.message import Message
+        from io import BytesIO
+        headers = Message()
+        headers["x-amzn-ErrorType"] = "SignatureDoesNotMatch:http://internal.amazon.com/"
+        with self.assertRaises(DeliveryError) as caught:
+            self.send(HTTPError("https://example", 403, "x", headers,
+                                BytesIO(b'{"message":"arn:aws:iam::123:user/x is not authorized owner@example.org"}')))
+        self.assertEqual(caught.exception.provider_code, "SignatureDoesNotMatch")
+        with self.assertRaises(DeliveryError) as caught:
+            self.send(HTTPError("https://example", 403, "x", Message(),
+                                BytesIO(b'{"__type":"com.amazon#AccessDeniedException","message":"secret text"}')))
+        self.assertEqual(caught.exception.provider_code, "AccessDeniedException")
+        with self.assertRaises(DeliveryError) as caught:
+            self.send(HTTPError("https://example", 403, "x", Message(), BytesIO(b"<html>owner@example.org</html>")))
+        self.assertIsNone(caught.exception.provider_code)
+
+        class Odd:
+            headers = {"x-amzn-ErrorType": 123}
+            def read(self, limit):
+                return b"[1]"
+        self.assertIsNone(ses_api.provider_error_type(Odd()))
+        self.assertIsNone(ses_api.provider_error_type(HTTPError("https://example", 403, "x", None, None)))
 
     def test_unreachable_is_rejected_but_timeouts_are_uncertain(self):
         with self.assertRaises(DeliveryError) as caught:

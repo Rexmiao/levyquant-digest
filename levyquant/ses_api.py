@@ -24,7 +24,9 @@ from .smtp_delivery import DeliveryError, DeliveryUncertain
 ENVIRONMENT_NAMES = ("SES_API_ACCESS_KEY_ID", "SES_API_SECRET_ACCESS_KEY", "SES_API_REGION", "MAIL_FROM_ADDRESS")
 TIMEOUT_SECONDS = 15
 _REGION = re.compile(r"[a-z]{2}(?:-[a-z]+)+-[0-9]\Z")
-_ACCESS_KEY = re.compile(r"(?:AKIA|ASIA)[A-Z0-9]{12,124}\Z")
+# Long-term IAM user keys only: temporary ASIA... keys need a session token this
+# transport does not sign, so they would always be rejected with HTTP 403.
+_ACCESS_KEY = re.compile(r"AKIA[A-Z0-9]{12,124}\Z")
 _SECRET = re.compile(r"[A-Za-z0-9/+=]{30,128}\Z")
 _SENDER = re.compile(r"[a-z0-9._%+-]+@(?:[a-z0-9-]+\.)*levyquant\.ai\Z")
 # Credential, signature and permission failures: direct sending is misconfigured.
@@ -76,6 +78,29 @@ def signed_request(settings: dict, body: bytes, now: datetime | None = None) -> 
         "User-Agent": "LevyQuant-Space"})
 
 
+def provider_error_type(error) -> str | None:
+    """AWS's error-type name from an HTTP error (header or JSON __type), letters only, or None."""
+    candidates = []
+    try:
+        candidates.append((error.headers or {}).get("x-amzn-ErrorType") or "")
+    except Exception:
+        pass
+    try:
+        body = json.loads(error.read(4096) or b"{}")
+        if isinstance(body, dict):
+            candidates.append(str(body.get("__type") or body.get("code") or ""))
+    except Exception:
+        pass
+    for value in candidates:
+        try:
+            name = str(value).split(":", 1)[0].rsplit("#", 1)[-1]
+        except Exception:
+            continue
+        if re.fullmatch(r"[A-Za-z]{3,64}", name):
+            return name
+    return None
+
+
 def transport(settings: dict, *, opener=None):
     """Build a transport(message, username=..., password=...) for subscription_mail._send_admin_codes."""
     open_url = (opener or build_opener(_NoRedirect())).open
@@ -96,9 +121,12 @@ def transport(settings: dict, *, opener=None):
                 status = response.status
                 content = response.read(65536)
         except HTTPError as error:
-            # SES answered with an error, so it did not accept this message.
-            raise DeliveryError("SES rejected the request.", stage="auth" if error.code in (401, 403) else "data",
-                                smtp_code=error.code if 100 <= error.code <= 599 else None) from None
+            # SES answered with an error, so it did not accept this message. Keep
+            # only AWS's error-type name (e.g. SignatureDoesNotMatch), never its text.
+            rejection = DeliveryError("SES rejected the request.", stage="auth" if error.code in (401, 403) else "data",
+                                      smtp_code=error.code if 100 <= error.code <= 599 else None)
+            rejection.provider_code = provider_error_type(error)
+            raise rejection from None
         except (URLError, ConnectionRefusedError) as error:
             reason = getattr(error, "reason", error)
             if isinstance(reason, (ConnectionRefusedError, OSError)) and not isinstance(reason, TimeoutError):

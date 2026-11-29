@@ -10,6 +10,7 @@ from levyquant.source_settings import (
     SETTINGS_PATH, SourceSettingsError, default_moomoo_queries, read_moomoo_settings,
     validate_moomoo_queries, validate_moomoo_snapshot, write_moomoo_settings,
 )
+from levyquant.moomoo import MAX_QUERIES
 from levyquant.state_store import LocalStateStore, StateConflict, StateError
 
 
@@ -61,8 +62,16 @@ class SourceSettingsTests(unittest.TestCase):
         store.load.assert_called_once_with(SETTINGS_PATH)
         store.save.assert_called_once()
 
+    def test_up_to_eight_keywords_are_accepted_and_match_the_admin_page_limit(self):
+        self.assertEqual(MAX_QUERIES, 8)
+        eight = ["NVIDIA", "Microsoft", "Federal Reserve", "MU", "AVGO", "Apple", "Treasury yields", "Tesla"]
+        self.assertEqual(validate_moomoo_queries(eight), eight)
+        script = (Path(__file__).resolve().parents[1] / "runtime/huggingface/static/app.js").read_text(encoding="utf-8")
+        self.assertIn(f"const MOOMOO_MAX_QUERIES = {MAX_QUERIES};", script)
+        self.assertNotIn("1–4", script)
+
     def test_invalid_queries_or_snapshot_are_rejected_before_store_access(self):
-        invalid = [[], ["x"] * 5, [""], [" "], [None], ["x" * 201], ["a\nb"],
+        invalid = [[], ["x"] * (MAX_QUERIES + 1), [""], [" "], [None], ["x" * 201], ["a\nb"],
                    ["a\tb"], ["a\u2028b"], ["a\u202eb"], "topic"]
         for queries in invalid:
             with self.subTest(queries=queries):

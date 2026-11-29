@@ -566,7 +566,7 @@
       ],
       "search_size": 4,
       "language": "en",
-      "max_items_per_run": 6,
+      "max_items_per_run": 12,
       "retrieval": "feed_excerpt_only",
       "coverage_notes": "Official public news search contributes source headlines, publication timestamps and explicit source links only. No account, OpenD, article-body request, image download or inferred summary. Deduplicate against earlier publisher records by canonical source URL.",
       "enabled": true

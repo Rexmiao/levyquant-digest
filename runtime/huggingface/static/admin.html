@@ -63,7 +63,7 @@
           <form id="moomoo-settings-form" novalidate>
             <label for="moomoo-queries" data-i18n="moomooQueriesLabel">Search keywords</label>
             <textarea id="moomoo-queries" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Federal Reserve&#10;Apple&#10;NVIDIA" data-i18n-placeholder="moomooQueriesPlaceholder" aria-describedby="moomoo-queries-help moomoo-settings-status" disabled></textarea>
-            <p id="moomoo-queries-help" class="small muted source-settings-help" data-i18n="moomooQueriesHelp">One keyword or phrase per line. Use 1–4 lines, up to 200 characters each.</p>
+            <p id="moomoo-queries-help" class="small muted source-settings-help" data-i18n="moomooQueriesHelp">One keyword or phrase per line. Use 1–8 lines, up to 200 characters each.</p>
             <div class="source-settings-actions">
               <button id="moomoo-save-button" class="button primary" type="submit" disabled data-i18n="moomooSave">Save keywords</button>
               <button id="moomoo-refresh-button" class="button secondary" type="button" disabled data-i18n="moomooReload">Reload saved keywords</button>
@@ -80,6 +80,11 @@
           <p class="small muted" data-i18n="adminSubscribersCopy">Public signups confirm by email. Administrators may confirm a recipient only with their prior consent. Fixed internal recipients remain on a separate protected list.</p>
           <div class="subscriber-toolbar"><button id="subscriber-export-button" class="button secondary" type="button" data-i18n="subscriberExport" disabled>Export CSV</button><span class="small muted" data-i18n="subscriberExportHelp">Export the saved list with spreadsheet-safe escaping; import it here to restore the original addresses.</span></div>
           <p id="subscriber-export-status" class="form-status subscriber-feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+          <div class="subscriber-filters" role="search" aria-label="Filter subscribers" data-i18n-aria-label="subscriberFiltersLabel">
+            <div class="subscriber-filter-field subscriber-filter-search"><label for="subscriber-search" data-i18n="subscriberSearchLabel">Search</label><input id="subscriber-search" type="search" autocomplete="off" spellcheck="false" maxlength="254" placeholder="Search by email" data-i18n-placeholder="subscriberSearchPlaceholder"></div>
+            <div class="subscriber-filter-field"><label for="subscriber-status-filter" data-i18n="subscriberFilterLabel">Status</label><select id="subscriber-status-filter"></select></div>
+            <p id="subscriber-filter-count" class="small muted subscriber-filter-count" role="status" aria-live="polite"></p>
+          </div>
           <div class="table-scroll subscriber-table-scroll" role="region" tabindex="0" aria-label="Subscriber list and status controls" data-i18n-aria-label="subscriberTableLabel"><table class="subscriber-table"><thead><tr><th scope="col" data-i18n="adminEmailColumn">Email</th><th scope="col" data-i18n="adminStatusColumn">Status</th><th scope="col" data-i18n="adminActionColumn">Manage</th></tr></thead><tbody id="subscribers-body"></tbody></table></div>
           <p id="subscriber-management-status" class="form-status subscriber-feedback" role="status" aria-live="polite" aria-atomic="true"></p>
           <p class="small muted" data-i18n="subscriberStatusHelp">Changes take effect only after Save. Opted-out or protected records cannot be reactivated here.</p>

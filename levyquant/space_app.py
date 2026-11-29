@@ -453,7 +453,8 @@ class SpaceApplication:
                 service.release_login_message(claimed["id"], reservation_id=claimed["reservation_id"])
                 with self._cache_lock:
                     self._direct_mail_paused_until = time.monotonic() + DIRECT_MAIL_PAUSE_SECONDS
-                _log(f"admin-code direct send rejected: stage={error.stage} http={error.smtp_code}; "
+                _log(f"admin-code direct send rejected: stage={error.stage} http={error.smtp_code} "
+                     f"aws={getattr(error, 'provider_code', None)}; "
                      "code returned to the GitHub worker, direct sending paused for an hour")
                 fallback = True
                 continue

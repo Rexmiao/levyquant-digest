@@ -211,7 +211,7 @@ class MoomooTests(unittest.TestCase):
         self.assertIsNone(moomoo._NoRedirect().redirect_request(None, None, 302, "", {}, "https://other.example"))
 
     def test_configuration_is_rejected_before_io(self):
-        variants = [{"queries": []}, {"queries": ["x"] * 5}, {"queries": [" "]}, {"queries": ["x\ninjected"]},
+        variants = [{"queries": []}, {"queries": ["x"] * (moomoo.MAX_QUERIES + 1)}, {"queries": [" "]}, {"queries": ["x\ninjected"]},
                     {"search_size": 0}, {"search_size": 11}, {"search_size": True}, {"language": "invalid"},
                     {"url": "https://other.example/search"}, {"max_response_bytes": 0},
                     {"max_response_bytes": moomoo.DEFAULT_MAX_RESPONSE_BYTES + 1}]

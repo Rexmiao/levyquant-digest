@@ -42,6 +42,10 @@
       signupCheckEmail: 'Check your inbox and Spam/Junk folder for the Lévy Quant confirmation email. Open the email link and select "Confirm subscription" on the page to finish. If you are already subscribed, no action is needed.',
       signupFailed: 'We could not accept this request. Please check your address or try again later.',
       subscriberCount: '{count} confirmed',
+      subscriberFiltersLabel: 'Filter subscribers', subscriberSearchLabel: 'Search',
+      subscriberSearchPlaceholder: 'Search by email', subscriberFilterLabel: 'Status',
+      subscriberFilterAll: 'All statuses ({count})', subscriberFilterOption: '{label} ({count})',
+      subscriberShowing: 'Showing {shown} of {total}', subscriberNoMatch: 'No subscribers match this search or status.',
       noSubscriptions: 'No public subscription records yet.',
       unsubscribeAction: 'Unsubscribe',
       runsUnavailable: 'Run history is temporarily unavailable. Please refresh later.',
@@ -95,6 +99,10 @@
       signupCheckEmail: '请检查收件箱及 Spam/Junk（垃圾邮件）文件夹，找到 Lévy Quant 订阅确认邮件。打开邮件中的链接，并在页面点击“确认订阅”完成确认。已订阅的邮箱无需重复操作。',
       signupFailed: '暂时无法提交，请检查邮箱地址或稍后重试。',
       subscriberCount: '{count} 位已确认',
+      subscriberFiltersLabel: '筛选订阅者', subscriberSearchLabel: '搜索',
+      subscriberSearchPlaceholder: '按邮箱搜索', subscriberFilterLabel: '状态',
+      subscriberFilterAll: '全部状态（{count}）', subscriberFilterOption: '{label}（{count}）',
+      subscriberShowing: '显示 {shown} / 共 {total} 位', subscriberNoMatch: '没有符合当前搜索或状态的订阅者。',
       noSubscriptions: '尚无公开订阅记录。',
       unsubscribeAction: '取消订阅',
       runsUnavailable: '运行记录暂时无法读取，请稍后刷新。',
@@ -286,7 +294,7 @@
     moomooSettingsCopy: "Choose the companies or topics to look for in Moomoo's public news search.",
     moomooApplyNotice: 'Saved keywords apply to the next website preview and new daily editions. Editions already sent stay unchanged. Saving does not send email.',
     moomooQueriesLabel: 'Search keywords',
-    moomooQueriesHelp: 'One keyword or phrase per line. Use 1–4 lines, up to 200 characters each.',
+    moomooQueriesHelp: 'One keyword or phrase per line. Use 1–8 lines, up to 200 characters each.',
     moomooQueriesPlaceholder: 'Federal Reserve\nApple\nNVIDIA',
     moomooSave: 'Save keywords',
     moomooReload: 'Reload saved keywords',
@@ -298,7 +306,7 @@
     moomooSaved: 'Keywords saved. They will be used for the next preview and new editions.',
     moomooConflict: 'Another session changed these keywords. Refresh status to keep this draft and load the latest version, or reload saved keywords to replace it.',
     moomooUnavailable: 'Keywords could not be loaded or the save could not be verified. Your draft is kept. Reload saved keywords or refresh status before saving.',
-    moomooInvalid: 'Enter 1–4 nonempty lines, up to 200 characters per line, without control characters.'
+    moomooInvalid: 'Enter 1–8 nonempty lines, up to 200 characters per line, without control characters.'
   });
   Object.assign(TEXT.zh, {
     moomooSourcesEyebrow: '新闻来源',
@@ -306,7 +314,7 @@
     moomooSettingsCopy: '设置要在 Moomoo 公开新闻中搜索的公司或主题。',
     moomooApplyNotice: '保存后用于下一次网页预览与每日新稿；已发送版本保持不变。保存不会发送邮件。',
     moomooQueriesLabel: '搜索关键词',
-    moomooQueriesHelp: '每行一个关键词或短语，共 1–4 行，每行最多 200 个字符。',
+    moomooQueriesHelp: '每行一个关键词或短语，共 1–8 行，每行最多 200 个字符。',
     moomooQueriesPlaceholder: '美联储\nApple\nNVIDIA',
     moomooSave: '保存关键词',
     moomooReload: '重新加载已保存关键词',
@@ -318,7 +326,7 @@
     moomooSaved: '关键词已保存，将用于下一次预览与每日新稿。',
     moomooConflict: '另一管理会话已修改关键词。点击“刷新状态”可保留草稿并读取最新版本；或重新加载已保存关键词以替换草稿。',
     moomooUnavailable: '无法加载关键词或核验保存结果。草稿已保留，请重新加载已保存关键词或刷新状态后再保存。',
-    moomooInvalid: '请输入 1–4 行非空关键词，每行最多 200 个字符，且不含控制字符。'
+    moomooInvalid: '请输入 1–8 行非空关键词，每行最多 200 个字符，且不含控制字符。'
   });
   Object.assign(TEXT.en, {
     adminEmailLoginCopy: 'Sign in with an email verification code. This browser stays signed in for up to one hour, including after refresh, until you sign out.',
@@ -634,6 +642,7 @@
     requested: 'stateRequested', action_required: 'stateActionRequired'
   };
   const MOOMOO_QUERY_CONTROL_CHARS = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
+  const MOOMOO_MAX_QUERIES = 8; // Must equal levyquant.moomoo.MAX_QUERIES.
   let language = 'en';
   let adminToken = '';
   let adminCookieSession = false;
@@ -1240,8 +1249,11 @@
     if (email.value !== emailLogin.email) email.value = emailLogin.email;
     if (code.value !== emailLogin.code) code.value = emailLogin.code;
     email.disabled = busy;
-    code.disabled = busy;
-    $('admin-code-login-form').hidden = !emailLogin.challengeId;
+    // Show the code box as soon as a request starts so the page reacts at once;
+    // typing is allowed while the request finishes, Verify waits for the challenge.
+    code.disabled = busy && !(emailLogin.requestBusy && !emailLogin.verifyBusy && !recoveryLoginBusy
+      && !logoutBusy && !adminSessionRestoring);
+    $('admin-code-login-form').hidden = !emailLogin.challengeId && !emailLogin.requestBusy;
     $('admin-email-login-form').setAttribute('aria-busy', String(emailLogin.requestBusy));
     $('admin-code-login-form').setAttribute('aria-busy', String(emailLogin.verifyBusy));
     $('admin-request-code-button').disabled = busy || seconds > 0;
@@ -1462,6 +1474,7 @@
     $('admin-status').textContent = '';
     $('subscriber-count').textContent = '';
     $('subscribers-body').replaceChildren();
+    resetSubscriberFilters();
     renderDeliveryReport();
     $('private-preview').srcdoc = '';
     $('private-preview-panel').hidden = true;
@@ -1758,6 +1771,55 @@
       }
     }
   }
+  // Client-side search and status filter: the admin API already returns the whole
+  // (capped) list, so filtering never needs another request.
+  const SUBSCRIBER_FILTER_ORDER = ['confirmed', 'seeded', 'pending', 'suppressed', 'unsubscribed'];
+  const subscriberFilter = {query: '', status: 'all'};
+  function subscriberSearchKey(value) {
+    return String(value || '').normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+  }
+  function filteredSubscribers(items) {
+    const query = subscriberSearchKey(subscriberFilter.query);
+    return items.filter(item => (subscriberFilter.status === 'all' || item.status === subscriberFilter.status)
+      && (!query || subscriberSearchKey(item.email).includes(query)));
+  }
+  function renderSubscriberFilters(items, shown) {
+    const select = $('subscriber-status-filter');
+    const search = $('subscriber-search');
+    if (!select || !search) return;
+    const counts = new Map();
+    for (const item of items) counts.set(item.status, (counts.get(item.status) || 0) + 1);
+    const statuses = [...SUBSCRIBER_FILTER_ORDER.filter(status => counts.has(status)),
+      ...[...counts.keys()].filter(status => !SUBSCRIBER_FILTER_ORDER.includes(status)).sort()];
+    // Keep a chosen status visible (with 0) after its last record changes.
+    if (subscriberFilter.status !== 'all' && !statuses.includes(subscriberFilter.status)) statuses.push(subscriberFilter.status);
+    const options = [['all', t('subscriberFilterAll', {count: items.length})],
+      ...statuses.map(status => [status, t('subscriberFilterOption',
+        {label: t(STATE_KEYS[status] || 'stateUnknown'), count: counts.get(status) || 0})])];
+    const signature = JSON.stringify(options);
+    if (select.dataset.signature !== signature) {
+      // Rebuild only when labels or counts change, so an open/focused menu is not reset.
+      select.replaceChildren(...options.map(([value, label]) => {
+        const option = document.createElement('option'); option.value = value; option.textContent = label; return option;
+      }));
+      select.dataset.signature = signature;
+    }
+    select.value = subscriberFilter.status;
+    if (search.value !== subscriberFilter.query) search.value = subscriberFilter.query;
+    // While the list is loading or unavailable there is nothing to filter: keep
+    // the chosen filters, but disable the controls and drop stale counts.
+    const ready = !view.subscribersLoading && !view.subscribersUnavailable;
+    select.disabled = !ready; search.disabled = !ready;
+    const filtering = subscriberFilter.status !== 'all' || subscriberSearchKey(subscriberFilter.query) !== '';
+    $('subscriber-filter-count').textContent = ready && filtering ? t('subscriberShowing', {shown, total: items.length}) : '';
+  }
+  function resetSubscriberFilters() {
+    subscriberFilter.query = ''; subscriberFilter.status = 'all';
+    const select = $('subscriber-status-filter');
+    if (select) { select.replaceChildren(); delete select.dataset.signature; }
+    if ($('subscriber-search')) $('subscriber-search').value = '';
+    if ($('subscriber-filter-count')) $('subscriber-filter-count').textContent = '';
+  }
   function renderSubscribers(focusId = '') {
     renderCapacityNotice();
     renderSubscriberAdd();
@@ -1768,19 +1830,32 @@
     tbody.replaceChildren();
     if (view.subscribersLoading) {
       $('subscriber-count').textContent = t('adminSubscribersLoading');
+      renderSubscriberFilters([], 0);
       return;
     }
     if (view.subscribersUnavailable) {
       $('subscriber-count').textContent = t('subscribersUnavailable');
+      renderSubscriberFilters([], 0);
       return;
     }
-    const items = view.subscribers;
-    $('subscriber-count').textContent = t('subscriberCount', {count: items.filter(item => item.status === 'confirmed').length});
-    if (!items.length) {
+    const allItems = view.subscribers;
+    $('subscriber-count').textContent = t('subscriberCount', {count: allItems.filter(item => item.status === 'confirmed').length});
+    if (!allItems.length) {
+      renderSubscriberFilters(allItems, 0);
       const row = document.createElement('tr');
       const cell = document.createElement('td');
       cell.colSpan = 3;
       cell.textContent = t('noSubscriptions');
+      row.append(cell); tbody.append(row);
+      return;
+    }
+    const items = filteredSubscribers(allItems);
+    renderSubscriberFilters(allItems, items.length);
+    if (!items.length) {
+      const row = document.createElement('tr');
+      const cell = document.createElement('td');
+      cell.colSpan = 3;
+      cell.textContent = t('subscriberNoMatch');
       row.append(cell); tbody.append(row);
       return;
     }
@@ -2045,12 +2120,12 @@
     const lines = draft.split(/\r?\n/);
     if (lines.some(value => MOOMOO_QUERY_CONTROL_CHARS.test(value))) return null;
     const queries = lines.map(value => value.trim()).filter(Boolean);
-    if (queries.length < 1 || queries.length > 4 || queries.some(value =>
+    if (queries.length < 1 || queries.length > MOOMOO_MAX_QUERIES || queries.some(value =>
       Array.from(value).length > 200)) return null;
     return queries;
   }
   function moomooSettingsResponse(value) {
-    if (!value || !Array.isArray(value.queries) || value.queries.length < 1 || value.queries.length > 4 ||
+    if (!value || !Array.isArray(value.queries) || value.queries.length < 1 || value.queries.length > MOOMOO_MAX_QUERIES ||
       !Number.isSafeInteger(value.revision) || value.revision < 0 || value.queries.some(query =>
         typeof query !== 'string' || !query || query !== query.trim() || Array.from(query).length > 200 ||
         MOOMOO_QUERY_CONTROL_CHARS.test(query))) throw errorFor('moomooUnavailable');
@@ -2264,6 +2339,19 @@
       event.preventDefault(); verifyAdminCode();
     });
     $('admin-resend-code-button').addEventListener('click', requestAdminCode);
+    $('subscriber-search').addEventListener('input', event => {
+      subscriberFilter.query = event.target.value.slice(0, 254);
+      renderSubscribers();
+    });
+    $('subscriber-search').addEventListener('keydown', event => {
+      if (event.key === 'Escape' && event.target.value) {
+        event.preventDefault(); subscriberFilter.query = ''; renderSubscribers();
+      }
+    });
+    $('subscriber-status-filter').addEventListener('change', event => {
+      subscriberFilter.status = event.target.value || 'all';
+      renderSubscribers();
+    });
     $('moomoo-queries').addEventListener('input', event => {
       const state = moomooSettings;
       if (['loading', 'saving'].includes(state.status)) return;

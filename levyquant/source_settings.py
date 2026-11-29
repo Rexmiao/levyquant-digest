@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import unicodedata
 
+from .moomoo import MAX_QUERIES
 from .state_store import StateConflict, StateError
 
 
@@ -22,12 +23,12 @@ class SourceSettingsError(ValueError):
 
 
 def validate_moomoo_queries(queries) -> list[str]:
-    """Accept 1–4 rows; trim and casefold-dedupe, preserving first spelling/order.
+    """Accept 1–MAX_QUERIES rows; trim and casefold-dedupe, preserving first spelling/order.
 
     Controls, format controls, surrogates and line/paragraph separators are
     rejected before trimming. Each resulting query contains 1–200 characters.
     """
-    if not isinstance(queries, list) or not 1 <= len(queries) <= 4:
+    if not isinstance(queries, list) or not 1 <= len(queries) <= MAX_QUERIES:
         raise SourceSettingsError("invalid_moomoo_queries")
     result, seen = [], set()
     for query in queries:

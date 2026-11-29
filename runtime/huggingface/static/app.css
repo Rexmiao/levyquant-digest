@@ -310,7 +310,15 @@ html[lang="zh-CN"] .inside-grid h3{letter-spacing:.04em}
 
 /* Private subscriber management only. */
 body[data-page="admin"] .subscriber-card{min-width:0;max-width:100%}
-body[data-page="admin"] .subscriber-table-scroll{max-width:100%;min-width:0;overflow:auto}
+body[data-page="admin"] .subscriber-table-scroll{max-width:100%;min-width:0;overflow:auto;max-height:min(62vh,560px);overscroll-behavior:contain;border-bottom:1px solid var(--line)}
+body[data-page="admin"] .subscriber-table thead th{position:sticky;top:0;z-index:1;background:var(--paper,var(--bg))}
+body[data-page="admin"] .subscriber-filters{display:grid;grid-template-columns:minmax(200px,2fr) minmax(170px,1fr) auto;align-items:end;gap:10px 16px;margin:18px 0 12px}
+body[data-page="admin"] .subscriber-filter-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+body[data-page="admin"] .subscriber-filter-field label{font-size:12px;font-weight:600}
+body[data-page="admin"] .subscriber-filter-field input,body[data-page="admin"] .subscriber-filter-field select{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--field-line);border-radius:3px;background:var(--field);color:var(--ink);font:inherit;font-size:13px;line-height:1.6}
+body[data-page="admin"] .subscriber-filter-field input:focus,body[data-page="admin"] .subscriber-filter-field select:focus{outline:2px solid var(--green);outline-offset:3px}
+body[data-page="admin"] .subscriber-filter-count{margin:0 0 11px;white-space:nowrap}
+@media(max-width:640px){body[data-page="admin"] .subscriber-filters{grid-template-columns:minmax(0,1fr)}body[data-page="admin"] .subscriber-filter-count{margin:0}}
 body[data-page="admin"] .subscriber-table{min-width:660px;table-layout:fixed}
 body[data-page="admin"] .subscriber-table th:first-child{width:36%}
 body[data-page="admin"] .subscriber-table th:nth-child(2){width:38%}
