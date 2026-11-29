@@ -11,7 +11,7 @@
      "catalog_url": "https://github.com/Rexmiao/alpha-trading-lab/blob/main/docs/research/README.md"},
     {"id": "equity_research", "name": "Equity Research", "optional": true,
      "url": "https://raw.githubusercontent.com/Rexmiao/equity-research/main/docs/research/index.json",
-     "catalog_url": "https://github.com/Rexmiao/equity-research/blob/main/docs/research/README.md"}
+     "catalog_url": "https://github.com/Rexmiao/equity-research/blob/main/README.md"}
   ],
   "max_industry_items": 10,
   "max_research_items": 6,
