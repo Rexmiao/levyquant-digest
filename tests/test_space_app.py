@@ -582,6 +582,25 @@ class AppTests(unittest.TestCase):
         self.assert_error(409, lambda: self.request("POST", "/api/admin/publish", {}))
         self.assertEqual(self.store.save.call_count - before, 3)
 
+    def test_publish_strips_private_coverage_research_until_sends_are_switched_on(self):
+        from levyquant import coverage_research as column
+        marked = {**PREVIEW,
+                  "html": PREVIEW["html"] + column.HTML_START + "<tr><td>COVERAGE RESEARCH</td></tr>" + column.HTML_END,
+                  "text": PREVIEW["text"] + "\n" + column.TEXT_START + "\nCOVERAGE RESEARCH\n" + column.TEXT_END + "\n"}
+        for switched_on in (False, True):
+            with self.subTest(switched_on=switched_on):
+                if switched_on:
+                    self.app.environment["COVERAGE_RESEARCH_SEND"] = "true"
+                self.app._preview_state = {"status": "ready", "preview": deepcopy(marked)}
+                self.app._generated_preview = deepcopy(marked)
+                self.assertEqual(self.request("POST", "/api/admin/publish", {})[0], 200)
+                published = self.store.values[space_app.PUBLIC_PATH]
+                body = published["html"] + published["text"]
+                self.assertEqual("COVERAGE RESEARCH" in body, switched_on)
+                self.assertEqual("coverage-research" in body, switched_on)
+                self.assertIn(PREVIEW["html"], published["html"])
+        self.app.environment.pop("COVERAGE_RESEARCH_SEND", None)
+
     def test_github_transport_blocks_redirects_and_caps_response(self):
         app = space_app.SpaceApplication(ENV)
         response = Mock()

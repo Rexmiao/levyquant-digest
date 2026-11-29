@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "purpose": "Private-preview Research column: Alpha Lab and Equity Research index entries (GitHub links), earnings and catalyst calendar, industry headlines. Deterministic: no model text. Official sends include it only when COVERAGE_RESEARCH_SEND=true.",
+  "verified_on": "2026-11-28 (local HTTP 200; GitHub runner reachability not yet checked)",
+  "filing_lookback_days": 14,
+  "announcement_lookback_days": 60,
+  "research_lookback_days": 7,
+  "research_indexes": [
+    {"id": "alpha_lab", "name": "Alpha Lab", "optional": false,
+     "url": "https://raw.githubusercontent.com/Rexmiao/alpha-trading-lab/main/docs/research/index.json",
+     "catalog_url": "https://github.com/Rexmiao/alpha-trading-lab/blob/main/docs/research/README.md"},
+    {"id": "equity_research", "name": "Equity Research", "optional": true,
+     "url": "https://raw.githubusercontent.com/Rexmiao/equity-research/main/docs/research/index.json",
+     "catalog_url": "https://github.com/Rexmiao/equity-research/blob/main/docs/research/README.md"}
+  ],
+  "max_industry_items": 10,
+  "max_research_items": 6,
+  "tickers": [
+    {"ticker": "NBIS", "name": "Nebius", "cik": 1513845, "patterns": ["Nebius"]},
+    {"ticker": "AVGO", "name": "Broadcom", "cik": 1730168, "patterns": ["Broadcom", "博通"]},
+    {"ticker": "AMD", "name": "AMD", "cik": 2488, "patterns": ["AMD", "Advanced Micro Devices", "超威"]},
+    {"ticker": "GOOGL", "name": "Alphabet", "cik": 1652044, "patterns": ["Alphabet", "Google", "谷歌"]},
+    {"ticker": "NVDA", "name": "NVIDIA", "cik": 1045810, "patterns": ["NVIDIA", "Nvidia", "英伟达"]},
+    {"ticker": "SNDK", "name": "Sandisk", "cik": 2023554, "patterns": ["Sandisk", "SanDisk", "闪迪"]},
+    {"ticker": "MU", "name": "Micron", "cik": 723125, "patterns": ["Micron", "美光"]},
+    {"ticker": "ANTHROPIC", "name": "Anthropic", "cik": null, "patterns": ["Anthropic", "Claude AI"]}
+  ],
+  "sector_patterns": [
+    "HBM", "DRAM", "NAND", "memory chips?", "memory prices?", "flash memory", "AI chips?", "GPUs?",
+    "accelerators?", "data cent(?:er|re)s?", "hyperscalers?", "cloud computing", "AI compute", "AI infrastructure",
+    "TSMC", "CoWoS", "SK hynix", "Samsung Electronics", "Kioxia",
+    "存储芯片", "内存", "闪存", "高带宽内存", "算力", "数据中心", "AI芯片", "人工智能芯片", "半导体"
+  ],
+  "ir_feeds": [
+    {"id": "ir_broadcom", "name": "Broadcom Investor Relations", "ticker": "AVGO", "url": "https://investors.broadcom.com/rss/news-releases.xml"},
+    {"id": "ir_amd", "name": "AMD Investor Relations", "ticker": "AMD", "url": "https://ir.amd.com/news-events/press-releases/rss"},
+    {"id": "ir_sandisk", "name": "Sandisk Investor Relations", "ticker": "SNDK", "url": "https://investor.sandisk.com/rss/news-releases.xml"},
+    {"id": "ir_nvidia", "name": "NVIDIA Newsroom", "ticker": "NVDA", "url": "https://nvidianews.nvidia.com/releases.xml"}
+  ],
+  "industry_feeds": [
+    {"id": "servethehome", "name": "ServeTheHome", "url": "https://www.servethehome.com/feed/"},
+    {"id": "datacenterdynamics", "name": "DatacenterDynamics", "url": "https://www.datacenterdynamics.com/en/rss/"},
+    {"id": "tomshardware", "name": "Tom's Hardware", "url": "https://www.tomshardware.com/feeds/all", "max_feed_bytes": 4194304},
+    {"id": "semianalysis", "name": "SemiAnalysis", "url": "https://newsletter.semianalysis.com/feed", "max_feed_bytes": 8388608}
+  ]
+}

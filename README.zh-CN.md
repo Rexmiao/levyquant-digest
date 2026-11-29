@@ -71,6 +71,8 @@ python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_b
 
 手动 `send` 模式会真实向内部与普通订阅合并名单发送当日稿件，同样受启用开关、密钥与发送记录检查约束。暂停日报时将 `DIGEST_ENABLED` 改回 `false`。日常无需每天手动点 Run workflow。
 
+**研究栏目（仅私下预览）**：`preview` 和 `preview-email` 会带“研究 · 预览”栏目，内容包括 Alpha Lab 与 Equity Research 公开 `docs/research/index.json` 里的近期研究（每条链接到 GitHub）、来自 SEC EDGAR 和公司公告的财报与催化剂日历，以及行业动态。正式 `send` 不带这个栏目，除非仓库 Variable `COVERAGE_RESEARCH_SEND` 为 `true`。默认不设，看过几天预览、决定让订阅者也收到之后再设。开关关闭时，在后台公开发布预览会先去掉这个栏目。
+
 ## 可选：通过 Amazon SES 发信
 
 除非仓库 Variable `MAIL_TRANSPORT` 设为 `ses`，邮件一律通过 Gmail 发送。准备 SES 不会改变现有发信：先在 Amazon SES 验证域名 `levyquant.ai`（DKIM 记录加在 Cloudflare，仅 DNS），申请正式发信权限，生成 SES SMTP 凭据，再新增：

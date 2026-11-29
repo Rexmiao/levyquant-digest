@@ -65,6 +65,50 @@ _ODDS_LABELS = {
     },
 }
 _MONTH_ABBR = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_COVERAGE_LABELS = {
+    "en": {
+        "heading": "RESEARCH · PREVIEW",
+        "preview": "Private preview only: the edition subscribers receive does not include this column.",
+        "tickers": "Coverage: {tickers}",
+        "calendar": "Earnings and catalyst calendar",
+        "upcoming": "Upcoming",
+        "filed": "Filed in the last {days} days",
+        "no_calendar": "No dated results announcements or filings in today's sources.",
+        "industry": "Industry headlines",
+        "no_industry": "No matching storage, AI-chip or cloud-compute headlines in today's sources.",
+        "research": "New research",
+        "no_research": "No new research entries in the last {days} days.",
+        "rejected": "{count} research entr(ies) failed format checks and were skipped.",
+        "gaps": "Unavailable today: {names}.",
+        "statuses": {"published": "", "candidate": "Candidate finding"},
+        "read_on_github": "Read on GitHub",
+        "catalogs": "Full research catalogs: ",
+        "note_research": "Research records, not investment advice.",
+        "note": ("Dates are shown only when an SEC filing record or the company's own announcement states them; "
+                 "headlines are shown as published. Read at {time}. Not investment advice."),
+    },
+    "zh-CN": {
+        "heading": "研究 · 预览",
+        "preview": "仅私下预览可见：订阅者收到的正式日报不含此栏目。",
+        "tickers": "覆盖：{tickers}",
+        "calendar": "财报与催化剂日历",
+        "upcoming": "即将发生",
+        "filed": "最近 {days} 天已提交",
+        "no_calendar": "今天的来源里没有写明日期的业绩公告或文件。",
+        "industry": "行业动态",
+        "no_industry": "今天的来源里没有存储、AI 芯片或云算力相关标题。",
+        "research": "新研究",
+        "no_research": "最近 {days} 天没有新的研究条目。",
+        "rejected": "有 {count} 条研究格式不合格，已跳过。",
+        "gaps": "今天读取失败：{names}。",
+        "statuses": {"published": "", "candidate": "候选结论"},
+        "read_on_github": "在 GitHub 阅读",
+        "catalogs": "完整研究目录：",
+        "note_research": "研究记录，不构成投资建议。",
+        "note": ("只有 SEC 文件记录或公司自己的公告写明的日期才会列出；标题照原文显示。读取时间 {time}。"
+                 "不构成投资建议。"),
+    },
+}
 
 
 def format_probability(value: object) -> str:
@@ -139,6 +183,133 @@ def _render_fed_odds(snapshot: object, language: str) -> tuple[list[str], list[s
     note = labels["note"].format(time=format_new_york_time(snapshot.get("as_of")))
     html_parts.append(f'<p style="margin:8px 0 6px;color:#5f6368;font-size:12px;line-height:1.6;">{_html(note)}</p></td></tr>')
     text_parts.extend([note, ""])
+    return html_parts, text_parts
+
+
+def _render_coverage_research(snapshot: object, language: str) -> tuple[list[str], list[str]]:
+    """Render the deterministic Research column wrapped in removable markers."""
+    from .coverage_research import HTML_END, HTML_START, TEXT_END, TEXT_START
+    if not isinstance(snapshot, dict):
+        return [], []
+    labels = _COVERAGE_LABELS[language]
+    preview = snapshot.get("preview") is True
+    small = 'margin:4px 0;color:#5f6368;font-size:12px;line-height:1.6;'
+    sub = 'margin:14px 0 4px;font-size:14px;font-weight:bold;'
+    row = 'margin:0;padding:5px 0;font-size:13px;line-height:1.55;'
+    link_style = 'color:#1a73e8;text-decoration:underline;'
+    heading = labels["heading"] if preview else labels["heading"].split(" · ")[0]
+
+    def link(name, url):
+        safe = _safe_url(url)
+        if not safe:
+            return _html(name)
+        return (f'<a href="{escape(safe, quote=True)}" target="_blank" rel="noopener noreferrer" '
+                f'style="{link_style}">{_html(name)}</a>')
+
+    html_parts = [HTML_START,
+                  '<tr data-digest-block="coverage-research"><td style="padding:25px 0 8px;border-bottom:1px solid #dadce0;">'
+                  '<h2 style="margin:0;font-size:16px;line-height:1.4;font-weight:700;'
+                  f'letter-spacing:0.25px;">{_html(heading)}</h2></td></tr><tr><td style="padding:4px 0 0;">']
+    text_parts = ([TEXT_START] if preview else []) + [heading, "-" * 36]
+    if preview:
+        html_parts.append('<p style="margin:8px 0;padding:6px 10px;background-color:#fef7e0;border-left:3px solid #f9ab00;'
+                          f'color:#7a4f01;font-size:12px;line-height:1.5;">{_html(labels["preview"])}</p>')
+        text_parts.append(f"!! {labels['preview']}")
+    # New research (Alpha Lab, Equity Research): each entry links to a GitHub document.
+    research = snapshot.get("research") if isinstance(snapshot.get("research"), dict) else {}
+    html_parts.append(f'<p style="{sub}">{_html(labels["research"])}</p>')
+    text_parts.extend(["", labels["research"]])
+    entries = _records(research.get("items"))
+    if not entries:
+        line = labels["no_research"].format(days=_text(snapshot.get("research_lookback_days")) or "7")
+        html_parts.append(f'<p style="{small}">{_html(line)}</p>')
+        text_parts.append(line)
+    suffix = "zh" if language == "zh-CN" else "en"
+    for entry in entries:
+        url = _safe_url(entry.get("url"))
+        title, summary = _text(entry.get(f"title_{suffix}")), _text(entry.get(f"summary_{suffix}"))
+        if not url or not title:
+            continue
+        status = labels["statuses"].get(entry.get("status"), "")
+        meta = " · ".join(part for part in (_text(entry.get("project")), _meeting_label(entry.get("date"), language),
+                                            status) if part)
+        html_parts.append('<div style="margin:0;padding:8px 0;font-size:14px;line-height:1.6;">'
+                          f'<p style="margin:0 0 3px;font-weight:bold;">{link(title, url)}</p>'
+                          f'<p style="margin:0 0 4px;">{_html(summary)}</p>'
+                          f'<p style="{small}">{_html(meta)} · {link(labels["read_on_github"], url)}</p></div>')
+        colon = "：" if language == "zh-CN" else ": "
+        text_parts.extend([f"- {title}", summary, f"{meta} · {labels['read_on_github']}{colon}{url}"])
+    catalogs = [(_text(c.get("name")), _safe_url(c.get("url"))) for c in _records(research.get("catalogs"))]
+    catalogs = [(name, url) for name, url in catalogs if name and url]
+    if catalogs:
+        html_parts.append(f'<p style="{small}">{_html(labels["catalogs"])}'
+                          + " · ".join(link(name, url) for name, url in catalogs) + '</p>')
+        text_parts.append(labels["catalogs"] + " · ".join(f"{name} — {url}" for name, url in catalogs))
+    count = research.get("rejected")
+    if type(count) is int and count > 0:
+        html_parts.append(f'<p style="{small}">{_html(labels["rejected"].format(count=count))}</p>')
+        text_parts.append(labels["rejected"].format(count=count))
+    if entries:
+        html_parts.append(f'<p style="{small}"><em>{_html(labels["note_research"])}</em></p>')
+        text_parts.append(labels["note_research"])
+
+    tickers = ", ".join(_text(t) for t in snapshot.get("tickers", []) if isinstance(t, str))
+    if tickers:
+        line = labels["tickers"].format(tickers=tickers)
+        html_parts.append(f'<p style="{sub}">{_html(labels["calendar"])}</p><p style="{small}">{_html(line)}</p>')
+        text_parts.extend(["", labels["calendar"], line])
+    else:
+        html_parts.append(f'<p style="{sub}">{_html(labels["calendar"])}</p>')
+        text_parts.extend(["", labels["calendar"]])
+
+    # Calendar
+    events = _records(snapshot.get("calendar"))
+    if not events:
+        html_parts.append(f'<p style="{small}">{_html(labels["no_calendar"])}</p>')
+        text_parts.append(labels["no_calendar"])
+    for kind, heading in (("upcoming", labels["upcoming"]), ("filed", labels["filed"].format(days=_text(snapshot.get("filing_lookback_days")) or "14"))):
+        group = [event for event in events if event.get("kind") == kind]
+        if not group:
+            continue
+        html_parts.append(f'<p style="{small}font-weight:bold;">{_html(heading)}</p>')
+        text_parts.append(f"{heading}:")
+        for event in group:
+            day = _meeting_label(event.get("date"), language)
+            label = _text(event.get("label_zh" if language == "zh-CN" else "label_en"))
+            if not day or not label:
+                continue
+            ticker, source = _text(event.get("ticker")), _text(event.get("source"))
+            html_parts.append(f'<p style="{row}"><strong>{_html(day)} · {_html(ticker)}</strong> — {_html(label)}'
+                              f'<br><span style="color:#5f6368;font-size:12px;">{link(source, event.get("url"))}</span></p>')
+            url = _safe_url(event.get("url"))
+            text_parts.append(f"- {day} · {ticker} — {label} ({source}{' — ' + url if url else ''})")
+
+    # Industry headlines
+    html_parts.append(f'<p style="{sub}">{_html(labels["industry"])}</p>')
+    text_parts.extend(["", labels["industry"]])
+    items = _records(snapshot.get("industry"))
+    if not items:
+        html_parts.append(f'<p style="{small}">{_html(labels["no_industry"])}</p>')
+        text_parts.append(labels["no_industry"])
+    for item in items:
+        title, source = _text(item.get("title")), _text(item.get("source"))
+        when = format_new_york_time(item.get("published_at"))
+        tags = " ".join(f"[{_text(tag)}]" for tag in item.get("tickers", []) if isinstance(tag, str))
+        prefix = tags + " " if tags else ""
+        html_parts.append(f'<p style="{row}">{_html(prefix)}{link(title, item.get("url"))}'
+                          f'<br><span style="color:#5f6368;font-size:12px;">{_html(source)} · {_html(when)}</span></p>')
+        url = _safe_url(item.get("url"))
+        text_parts.append(f"- {prefix}{title} ({source} · {when}){' — ' + url if url else ''}")
+
+    gaps = [_text(name) for name in snapshot.get("gaps", []) if isinstance(name, str) and _text(name)]
+    note = labels["note"].format(time=format_new_york_time(snapshot.get("as_of")))
+    if gaps:
+        line = labels["gaps"].format(names=", ".join(gaps))
+        html_parts.append(f'<p style="{small}">{_html(line)}</p>')
+        text_parts.extend(["", line])
+    html_parts.append(f'<p style="margin:10px 0 6px;color:#5f6368;font-size:12px;line-height:1.6;">{_html(note)}</p></td></tr>')
+    html_parts.append(HTML_END)
+    text_parts.extend([note, *([TEXT_END] if preview else []), ""])
     return html_parts, text_parts
 
 
@@ -280,6 +451,9 @@ def _render_digest_body(digest: dict, articles: list[dict]) -> tuple[list[str], 
     odds_html, odds_text = _render_fed_odds(digest.get("prediction_markets"), language)
     html_parts.extend(odds_html)
     text_parts.extend(odds_text)
+    coverage_html, coverage_text = _render_coverage_research(digest.get("coverage_research"), language)
+    html_parts.extend(coverage_html)
+    text_parts.extend(coverage_text)
 
     linked_ids = set()
     item_count = 0

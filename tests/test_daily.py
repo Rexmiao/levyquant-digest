@@ -523,6 +523,50 @@ class InputAndPipelineTests(unittest.TestCase):
         with self.assertRaises(daily.ConfigurationError):
             daily.validate_config({**self.config, "prediction_markets": "yes"})
 
+    def test_coverage_research_column_is_preview_only_until_the_send_switch(self):
+        snapshot = {"as_of": "2026-11-25T11:45:00+00:00", "tickers": ["MU"], "calendar": [], "industry": [],
+                    "research": {"items": [], "catalogs": []}, "gaps": []}
+        patch("levyquant.daily.coverage_research.read_settings", return_value={}).start()
+        collect = patch("levyquant.daily.coverage_research.collect",
+                        side_effect=lambda settings, **kwargs: {**snapshot, "preview": kwargs["preview"]}).start()
+        config = {**self.config, "coverage_research": True}
+        daily.run(config, "preview", self.environment, self.root / "outputs")
+        preview = TestStore(self.root / "outputs/preview-state").load(PATH)
+        self.assertIn("RESEARCH · PREVIEW", preview["html"])
+        self.assertIn("Private preview only", preview["text"])
+        self.assertTrue(collect.call_args.kwargs["preview"])
+        self.assertIn(ARTICLE["title"], [a["title"] for a in collect.call_args.kwargs["collected_articles"]])
+
+        # Switch off (default): a send does not collect or render the column at all.
+        collect.reset_mock()
+        daily.run(config, "send", self.environment, self.root / "outputs-send")
+        collect.assert_not_called()
+        frozen = TestStore(self.root / "remote").load(PATH)
+        self.assertNotIn('data-digest-block="coverage-research"', frozen["html"])
+        self.assertNotIn("Earnings and catalyst calendar", frozen["html"] + frozen["text"])
+        for call in self.smtp.call_args_list:
+            self.assertNotIn("Earnings and catalyst calendar", str(call.args[0]))
+        with self.assertRaises(daily.ConfigurationError):
+            daily.validate_config({**self.config, "coverage_research": "yes"})
+
+    def test_coverage_research_send_switch_includes_the_column_without_preview_markers(self):
+        snapshot = {"as_of": "2026-11-25T11:45:00+00:00", "tickers": ["MU"], "calendar": [], "industry": [],
+                    "research": {"items": [], "catalogs": []}, "gaps": []}
+        patch("levyquant.daily.coverage_research.read_settings", return_value={}).start()
+        patch("levyquant.daily.coverage_research.collect",
+              side_effect=lambda settings, **kwargs: {**snapshot, "preview": kwargs["preview"]}).start()
+        environment = {**self.environment, "COVERAGE_RESEARCH_SEND": "true"}
+        daily.run({**self.config, "coverage_research": True}, "send", environment, self.root / "outputs")
+        frozen = TestStore(self.root / "remote").load(PATH)
+        self.assertIn(">RESEARCH</h2>", frozen["html"])
+        self.assertNotIn("Private preview only", frozen["html"])
+
+    def test_coverage_research_failure_never_blocks_the_preview(self):
+        patch("levyquant.daily.coverage_research.read_settings", side_effect=OSError("offline")).start()
+        daily.run({**self.config, "coverage_research": True}, "preview", self.environment, self.root / "outputs")
+        text = TestStore(self.root / "outputs/preview-state").load(PATH)["text"]
+        self.assertIn("Unavailable today: research column settings.", text)
+
     def test_new_copy_uses_fixed_english_month_subject_and_unpersonalized_footer_slot(self):
         self.assertEqual(daily._briefing_subject("2026-11-26"), "Lévy Quant Morning Briefing — November 26, 2026")
         self.assertEqual(daily._briefing_subject("2027-01-01"), "Lévy Quant Morning Briefing — January 1, 2027")

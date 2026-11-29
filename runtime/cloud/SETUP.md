@@ -71,6 +71,8 @@ In **Actions → LevyQuant Daily Digest → Run workflow**, choose the default b
 
 Manual `send` mode really delivers the day's edition to the merged internal and regular lists, subject to the same enable switch, key and delivery-record checks. To pause the digest, set `DIGEST_ENABLED` back to `false`. There is no need to click Run workflow every day.
 
+**Research column (private preview only).** `preview` and `preview-email` include a "RESEARCH · PREVIEW" column: recent entries from the public Alpha Lab and Equity Research `docs/research/index.json` files, each linking to GitHub; an earnings and catalyst calendar from SEC EDGAR and company announcements; and industry headlines. Formal `send` runs leave it out unless the repository Variable `COVERAGE_RESEARCH_SEND` is `true`. It is unset by default; set it only after reviewing several previews and deciding to include the column for subscribers. Publishing a preview from the admin page removes the column while that switch is off.
+
 ## Optional: send through Amazon SES
 
 Mail goes through Gmail unless the repository Variable `MAIL_TRANSPORT` is `ses`. To prepare SES without changing delivery, verify the domain `levyquant.ai` in Amazon SES (DKIM records in Cloudflare, DNS only), request production access, create SES SMTP credentials, then add:

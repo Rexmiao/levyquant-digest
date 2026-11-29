@@ -13,6 +13,7 @@ import re
 import sys
 from zoneinfo import ZoneInfo
 
+from . import coverage_research
 from . import editor as editor_module
 from .editor import EditorError, editor_to_digest, generate_editor, merge_editors, translate_digest
 from .delivery_reports import COUNT_FIELDS, ERROR_TYPES, RESULT_CODES, SUMMARY_FIELDS, record_run_report, summarize_edition
@@ -120,6 +121,8 @@ def validate_config(config: dict) -> None:
         raise ConfigurationError("The Chinese translation setting must be a boolean")
     if type(config.get("prediction_markets", False)) is not bool:
         raise ConfigurationError("The prediction-market setting must be a boolean")
+    if type(config.get("coverage_research", False)) is not bool:
+        raise ConfigurationError("The coverage-research setting must be a boolean")
     if config.get("model") != FREE_MODEL:
         raise ConfigurationError("Model is not the reviewed free-tier candidate; no alternate model will be used")
     for name, minimum, maximum in (("lookback_hours", 1, 168), ("max_items_per_source", 1, 100),
@@ -607,6 +610,18 @@ def _publish_sent_edition(store, edition: dict, history: dict, *, now: datetime,
         store.save("history.json", {**history, "events": events})
 
 
+def _coverage_snapshot(config: dict, mode: str, environment: dict, now: datetime, collected: list[dict]) -> dict:
+    preview = mode != "send"
+    try:
+        settings = coverage_research.read_settings(
+            ROOT / config.get("coverage_research_manifest", "config/coverage-research.json"))
+        return coverage_research.collect(settings, now=now, collected_articles=collected,
+                                         timeout=config["fetch_timeout_seconds"], preview=preview)
+    except Exception:
+        return {"as_of": now.isoformat(), "preview": preview, "tickers": [], "calendar": [], "industry": [],
+                "research": {"items": [], "catalogs": []}, "gaps": ["research column settings"]}
+
+
 def run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_settings=None) -> dict:
     # Several editor and translation requests run back to back; spacing them
     # keeps one edition under the free tier's per-minute request cap.
@@ -702,6 +717,7 @@ def _run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_set
                                             until=now, timeout=config["fetch_timeout_seconds"],
                                             max_per_source=config["max_items_per_source"], diagnostics=reports)
         reports = source_diagnostics(sources, reports)
+        collected = list(articles)  # Before history filtering; the coverage column re-reads headlines.
         enabled_reports = [report for report in reports if report["enabled"]]
         successful_sources = sum(report["status"] in {"ok", "no_new_items", "empty_feed"}
                                  for report in enabled_reports)
@@ -772,6 +788,10 @@ def _run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_set
             odds = collect_fed_odds(now=now)
             if odds:
                 digest["prediction_markets"] = odds
+        if coverage_research.column_enabled(config, mode, environment):
+            # Private preview by default; sends need COVERAGE_RESEARCH_SEND=true.
+            # Deterministic data only, and a failure never stops the edition.
+            digest["coverage_research"] = _coverage_snapshot(config, mode, environment, now, collected)
         if config.get("include_chinese_translation"):
             chinese = translate_digest(digest, api_key=environment["GEMINI_API_KEY"],
                                        model=config["model"], max_output_tokens=config["max_output_tokens"],

@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 
 from . import daily
 from . import archive
+from . import coverage_research
 from .admin_auth import AdminAuthService
 from .delivery_reports import read_run_reports, summarize_edition
 from .editor import EDITOR_ERROR_CODES, EditorError, EditorValidationError
@@ -527,6 +528,11 @@ class SpaceApplication:
             if self._preview_state["status"] != "ready" or self._generated_preview is None:
                 raise AppError(409, "validated_preview_required")
             preview = _preview_fields(deepcopy(self._generated_preview))
+        if not coverage_research.send_enabled(self.environment):
+            # The private-preview coverage column never reaches the public site
+            # until official sends are switched on.
+            preview["html"], preview["text"] = coverage_research.strip(preview["html"], preview["text"])
+            preview = _preview_fields(preview)
         archive.publish_edition(self._new_store(), preview)
         for attempt in range(3):
             store = self._new_store()
