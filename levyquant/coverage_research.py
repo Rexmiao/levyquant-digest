@@ -294,6 +294,8 @@ def validate_index_entry(entry: object) -> dict | None:
     # Readers follow the Lévy Quant site page when the index gives one; the
     # GitHub source document (required above) remains the fallback.
     clean["link"] = _levyquant_url(entry.get("site_url")) or clean["url"]
+    # The English copy links to the English page when the index provides one.
+    clean["link_en"] = _levyquant_url(entry.get("site_url_en")) or clean["link"]
     return clean
 
 

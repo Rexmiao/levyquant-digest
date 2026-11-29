@@ -269,7 +269,8 @@ def _render_coverage_research(snapshot: object, language: str) -> tuple[list[str
         text_parts.append(line)
     suffix = "zh" if language == "zh-CN" else "en"
     for entry in entries:
-        url = _safe_url(entry.get("link") or entry.get("url"))
+        preferred = entry.get("link_en") if language == "en" else None
+        url = _safe_url(preferred or entry.get("link") or entry.get("url"))
         read_label = labels["read_on_github"] if url.startswith("https://github.com/") else labels["read_full"]
         title, summary = _text(entry.get(f"title_{suffix}")), _text(entry.get(f"summary_{suffix}"))
         if not url or not title:

@@ -179,6 +179,22 @@ class ResearchIndexTests(unittest.TestCase):
         self.assertNotIn(github, html + text)
         self.assertIn("Equity Research — https://research.levyquant.ai/#equity", text)
 
+    def test_english_copy_uses_the_english_page_when_given(self):
+        github = "https://github.com/Rexmiao/equity-research/blob/main/coverage/MU/2026-Q4_earnings.md"
+        zh, en = ("https://research.levyquant.ai/?note=er-mu&lang=zh", "https://research.levyquant.ai/?note=er-mu&lang=en")
+        item = {**column.validate_index_entry(entry(url=github, site_url=zh, site_url_en=en)), "project": "Equity Research"}
+        self.assertEqual((item["link"], item["link_en"]), (zh, en))
+        self.assertEqual(column.validate_index_entry(entry(url=github, site_url=zh, site_url_en="https://evil.example/"))["link_en"], zh)
+        snapshot = {"as_of": NOW.isoformat(), "preview": False, "tickers": [], "calendar": [], "industry": [], "gaps": [],
+                    "research": {"items": [item], "catalogs": []}}
+        base = {"date": "2026-11-29", "cutoff": NOW.isoformat(), "mode": "live", "sections": [], "coverage_research": snapshot}
+        _, text = render_bilingual_digest({**base, "language": "en"}, {**base, "language": "zh-CN"}, [])
+        english, chinese = text.split("简体中文版", 1)
+        self.assertIn(en, english)
+        self.assertNotIn(zh, english)
+        self.assertIn(zh, chinese)
+        self.assertNotIn(en, chinese)
+
     def test_shipped_settings_point_at_both_github_indexes(self):
         indexes = settings()["research_indexes"]
         self.assertEqual([(i["id"], i["optional"]) for i in indexes], [("alpha_lab", False), ("equity_research", True)])
