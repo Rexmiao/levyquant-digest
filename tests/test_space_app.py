@@ -2,6 +2,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
+import csv
 import http.client
 from io import StringIO
 import json
@@ -18,7 +19,7 @@ from levyquant.delivery_reports import record_run_report
 from levyquant.editor import EditorError, EditorValidationError
 from levyquant.source_settings import SETTINGS_PATH
 from levyquant.state_store import LocalStateStore, StateConflict, StateError
-from levyquant.subscriptions import SubscriptionError
+from levyquant.subscriptions import SubscriptionError, SubscriptionService
 
 
 TOKEN = "test_admin_token_" + "x" * 32
@@ -100,7 +101,8 @@ class AppTests(unittest.TestCase):
         self.github.assert_not_called()
 
     def test_all_private_endpoints_require_auth_before_any_service(self):
-        for method, path in (("GET", "/api/admin/subscribers"), ("GET", "/api/admin/status"),
+        for method, path in (("GET", "/api/admin/subscribers"), ("GET", "/api/admin/subscribers/export"),
+                ("GET", "/api/admin/status"),
                 ("GET", "/api/admin/preview"), ("POST", "/api/admin/send"),
                 ("POST", "/api/admin/preview"), ("POST", "/api/admin/publish"),
                 ("POST", "/api/admin/subscribers"),
@@ -585,6 +587,96 @@ class AppTests(unittest.TestCase):
                          {"action": "update_status", "id": "a" * 24, "status": "confirmed", "consent": True})
         self.assertEqual((caught.exception.status, caught.exception.code), (409, "subscriber_status_conflict"))
 
+    def test_csv_import_uses_explicit_status_and_ignores_file_statuses(self):
+        self.service.admin_add_subscribers.return_value = {"added": 2, "skipped": 0}
+        body = {"action": "import_csv", "status": "pending", "csv":
+                '\ufeffName, EMAIL ,status\r\n"Reader, one", READER@example.org ,confirmed\r\n'
+                '\u4e2d\u6587,second@example.org,suppressed\r\n'}
+        self.assertEqual(self.request("POST", "/api/admin/subscribers", body),
+                         (200, {"added": 2, "skipped": 0}))
+        self.service.admin_add_subscribers.assert_called_once_with(
+            ["reader@example.org", "second@example.org"], "pending", consent=False, internal=[])
+        self.github.assert_not_called()
+        self.service.request_signup.assert_not_called()
+
+    def test_csv_import_validates_all_rows_before_remote_initialization(self):
+        invalid = (None, "", "email,status\n", "email,EMAIL\na@example.org,b@example.org\n",
+                   "email,status\nvalid@example.org,pending\nnot-an-email,confirmed\n",
+                   "email,status\nvalid@example.org\n", 'email\n"unterminated@example.org\n',
+                   "email\nvalid@example.org\x00\n", "email\n\ud800@example.org\n",
+                   "reader@example.org,confirmed\n", "email\n' +UPPER@example.org\n",
+                   "email\n" + "reader@example.org\n" * 101)
+        for content in invalid:
+            with self.subTest(content_type=type(content).__name__):
+                with self.assertRaises(space_app.AppError) as caught:
+                    self.request("POST", "/api/admin/subscribers",
+                                 {"action": "import_csv", "status": "pending", "csv": content})
+                self.assertEqual((caught.exception.status, caught.exception.code), (400, "invalid_subscriber_csv"))
+        for changes in ({"status": "confirmed"}, {"status": "seeded"}, {"consent": "true"}, {"extra": True}):
+            self.assert_error(400, lambda: self.request("POST", "/api/admin/subscribers",
+                {"action": "import_csv", "status": "pending", "csv": "reader@example.org\n", **changes}))
+        self.service_factory.assert_not_called()
+        self.service.admin_add_subscribers.assert_not_called()
+        self.github.assert_not_called()
+
+    def test_csv_import_is_bounded_by_utf8_size_and_count_not_character_count(self):
+        oversized = "email,name\nreader@example.org," + "\u4e2d" * (space_app.MAX_SUBSCRIBER_CSV_BYTES // 3)
+        self.assertLess(len(oversized), space_app.MAX_SUBSCRIBER_CSV_BYTES)
+        with self.assertRaises(space_app.AppError) as caught:
+            self.request("POST", "/api/admin/subscribers",
+                         {"action": "import_csv", "csv": oversized, "status": "pending"})
+        self.assertEqual((caught.exception.status, caught.exception.code), (413, "request_too_large"))
+        self.service_factory.assert_not_called()
+        self.service.admin_add_subscribers.return_value = {"added": 100, "skipped": 0}
+        emails = [f"reader{i}@example.org" for i in range(100)]
+        self.assertEqual(self.request("POST", "/api/admin/subscribers",
+            {"action": "import_csv", "csv": "\n".join(emails), "status": "confirmed", "consent": True})[0], 200)
+        self.service.admin_add_subscribers.assert_called_once_with(emails, "confirmed", consent=True, internal=[])
+
+    def test_csv_export_and_import_roundtrip_preserves_formula_and_apostrophe_addresses(self):
+        addresses = ["+reader@example.org", "'+reader@example.org", "=reader@example.org",
+                     "-reader@example.org", "normal@example.org"]
+        registry = MemoryStore()
+        service = SubscriptionService(registry, ENV["STATE_ENCRYPTION_KEY"], ENV["DIGEST_PUBLIC_BASE_URL"])
+        service.admin_add_subscribers(addresses + ["internal@example.org"], "pending")
+        service.admin_update_status(service.list_subscribers()[0]["id"], "confirmed", consent=True)
+        self.service_factory.return_value = service
+        self.app = self.make_app({**ENV, "DIGEST_INTERNAL_RECIPIENTS": "INTERNAL@example.org"})
+        status, result = self.request("GET", "/api/admin/subscribers/export")
+        self.assertEqual(status, 200)
+        self.assertEqual(set(result), {"csv"})
+        self.assertTrue(result["csv"].startswith("\ufeffemail,status\r\n"))
+        rows = list(csv.reader(StringIO(result["csv"].removeprefix("\ufeff"))))
+        self.assertEqual(rows[0], ["email", "status"])
+        self.assertEqual(len(rows), len(addresses) + 1)
+        self.assertEqual(rows[1][0], "' +reader@example.org")
+        self.assertEqual(rows[2][0], "' '+reader@example.org")
+        self.assertEqual(rows[-1][0], "normal@example.org")
+        for secret in ("internal@example.org", "unsubscribe_nonce", "confirmation", "reservation_id", "status_locked"):
+            self.assertNotIn(secret, result["csv"])
+        # Import into fresh storage to prove exact address identity, rather
+        # than merely skipping records which already exist in the same state.
+        destination = MemoryStore()
+        imported = SubscriptionService(destination, ENV["STATE_ENCRYPTION_KEY"], ENV["DIGEST_PUBLIC_BASE_URL"])
+        self.service_factory.return_value = imported
+        body = {"action": "import_csv", "csv": result["csv"], "status": "pending"}
+        self.assertEqual(self.request("POST", "/api/admin/subscribers", body),
+                         (200, {"added": len(addresses), "skipped": 0}))
+        destination.save.assert_called_once()
+        self.assertEqual({row["email"] for row in imported.list_subscribers()}, set(addresses))
+        self.assertTrue(all(row["status"] == "pending" for row in imported.list_subscribers()))
+        self.assertEqual(imported.pending_confirmations(), [])
+        self.assertEqual(self.request("POST", "/api/admin/subscribers", body),
+                         (200, {"added": 0, "skipped": len(addresses)}))
+        self.github.assert_not_called()
+
+    def test_headerless_csv_does_not_unwrap_a_genuine_apostrophe_address(self):
+        self.service.admin_add_subscribers.return_value = {"added": 2, "skipped": 0}
+        self.request("POST", "/api/admin/subscribers", {"action": "import_csv", "status": "pending",
+                     "csv": "'+reader@example.org\n+reader@example.org\n"})
+        self.service.admin_add_subscribers.assert_called_once_with(
+            ["'+reader@example.org", "+reader@example.org"], "pending", consent=False, internal=[])
+
     def test_publish_reloads_before_bounded_cas_retry(self):
         self.app._preview_state = {"status": "ready", "preview": deepcopy(PREVIEW)}
         self.app._generated_preview = deepcopy(PREVIEW)
@@ -920,6 +1012,28 @@ class HttpBoundaryTests(unittest.TestCase):
         status, _, body = self.request("POST", path, batch, {**headers, "Authorization": AUTH})
         self.assertEqual((status, json.loads(body)), (200, {"added": 100, "skipped": 0}))
         self.service.admin_add_subscribers.assert_called_once_with(emails, "pending", consent=False, internal=[])
+
+    def test_csv_import_uses_the_scoped_large_body_limit_and_export_remains_private(self):
+        emails = [f"reader{i}" + "x" * 48 + "@example.org" for i in range(100)]
+        body = json.dumps({"action": "import_csv", "csv": "\n".join(emails), "status": "pending"})
+        self.assertGreater(len(body.encode("utf-8")), space_app.MAX_BODY_BYTES)
+        self.assertLess(len(body.encode("utf-8")), space_app.MAX_SUBSCRIBER_BODY_BYTES)
+        self.service.admin_add_subscribers.return_value = {"added": 100, "skipped": 0}
+        status, _, raw = self.request("POST", "/api/admin/subscribers", body,
+            {"Authorization": AUTH, "Content-Type": "application/json"})
+        self.assertEqual((status, json.loads(raw)), (200, {"added": 100, "skipped": 0}))
+        self.service.admin_add_subscribers.assert_called_once_with(emails, "pending", consent=False, internal=[])
+        self.app._subscription_factory.reset_mock()
+        status, _, raw = self.request("GET", "/api/admin/subscribers/export")
+        self.assertEqual((status, json.loads(raw)), (401, {"error": "unauthorized"}))
+        self.app._subscription_factory.assert_not_called()
+        self.service.list_subscribers.return_value = [{"email": "reader@example.org", "status": "pending",
+                                                      "token": "not-in-export"}]
+        status, headers, raw = self.request("GET", "/api/admin/subscribers/export", headers={"Authorization": AUTH})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw), {"csv": "\ufeffemail,status\r\nreader@example.org,pending\r\n"})
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertNotIn("not-in-export", raw)
 
     def test_api_query_tokens_not_accepted_as_admin_auth_or_subscription_action(self):
         status, _, body = self.request("GET", "/api/admin/status?token=" + TOKEN)

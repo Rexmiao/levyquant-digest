@@ -334,3 +334,10 @@ body[data-page="admin"] .subscriber-consent input{flex-shrink:0;margin:4px 0 0;a
 body[data-page="admin"] .subscriber-row-consent{font-size:11px;margin-bottom:0}
 body[data-page="admin"] .subscriber-add-note{margin:15px 0 0}
 @media(max-width:520px){body[data-page="admin"] .subscriber-add-controls{grid-template-columns:minmax(0,1fr);gap:12px}body[data-page="admin"] .subscriber-add-controls .button{width:100%}body[data-page="admin"] .subscriber-table{min-width:620px}}
+body[data-page="admin"] .subscriber-toolbar,body[data-page="admin"] .subscriber-row-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+body[data-page="admin"] .subscriber-toolbar{margin:16px 0 12px}
+body[data-page="admin"] .subscriber-unsubscribe{padding:9px 11px;font-size:12px;color:#874735}
+body[data-page="admin"] .subscriber-import-form input[type="file"]{display:block;width:100%;max-width:100%;min-width:0;padding:10px;border:1px solid var(--field-line);border-radius:3px;background:var(--field);color:var(--ink);font:inherit;font-size:13px;line-height:1.6}
+body[data-page="admin"] .subscriber-import-form input[type="file"]:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+body[data-page="admin"] #subscriber-import-file-name{overflow-wrap:anywhere}
+@media(max-width:520px){body[data-page="admin"] .subscriber-toolbar{align-items:flex-start;flex-direction:column}body[data-page="admin"] .subscriber-toolbar .button{width:100%}}

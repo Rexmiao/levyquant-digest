@@ -8,9 +8,11 @@ from email import policy as email_policy
 from email.utils import format_datetime
 from email.parser import BytesParser
 import base64
+import csv
 import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -40,6 +42,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "Rexmiao/levyquant-digest"
 MAX_BODY_BYTES = 4096
 MAX_SUBSCRIBER_BODY_BYTES = 32 * 1024
+MAX_SUBSCRIBER_CSV_BYTES = 28 * 1024
 ADMIN_SUBSCRIBERS_PATH = "/api/admin/subscribers"
 _SUBSCRIBER_ERROR_STATUS = {
     "invalid_request": 400,
@@ -244,6 +247,88 @@ def _body_fields(body: dict, allowed: set[str]) -> None:
         raise AppError(400, "invalid_request")
 
 
+_CSV_TEXT_LEADERS = "=+-@'"
+_CSV_TEXT_MARKER = "' "
+
+
+def _subscriber_csv_emails(value: str) -> list[str]:
+    """Validate an entire bounded CSV before opening or mutating remote state.
+
+    CSV status columns are descriptive only. The separately selected status
+    and explicit consent govern the import. Our spreadsheet-safe marker has
+    an interior space, which cannot collide with a valid plain email address.
+    """
+    if not isinstance(value, str):
+        raise AppError(400, "invalid_subscriber_csv")
+    try:
+        size = len(value.encode("utf-8"))
+    except UnicodeError:
+        raise AppError(400, "invalid_subscriber_csv") from None
+    if size > MAX_SUBSCRIBER_CSV_BYTES:
+        raise AppError(413, "request_too_large")
+    if not value or "\x00" in value:
+        raise AppError(400, "invalid_subscriber_csv")
+    try:
+        rows = [row for row in csv.reader(StringIO(value.removeprefix("\ufeff"), newline=""), strict=True)
+                if row and not (len(row) == 1 and not row[0].strip())]
+        if not rows:
+            raise ValueError
+        header = [column.strip().casefold() for column in rows[0]]
+        if "email" in header:
+            if header.count("email") != 1:
+                raise ValueError
+            column = header.index("email")
+            width = len(header)
+            rows = rows[1:]
+        else:
+            column, width = 0, 1
+        if not 1 <= len(rows) <= 100:
+            raise ValueError
+        addresses = []
+        for row in rows:
+            if len(row) != width:
+                raise ValueError
+            address = row[column]
+            if (address.startswith(_CSV_TEXT_MARKER) and len(address) > len(_CSV_TEXT_MARKER)
+                    and address[len(_CSV_TEXT_MARKER)] in _CSV_TEXT_LEADERS):
+                protected = address[len(_CSV_TEXT_MARKER):]
+                # Decode only our exact canonical marker. Genuine apostrophe-
+                # first addresses do not contain this interior space.
+                if validate_email(protected) != protected:
+                    raise ValueError
+                address = protected
+            addresses.append(validate_email(address))
+        return addresses
+    except (csv.Error, ValueError, SubscriptionError):
+        raise AppError(400, "invalid_subscriber_csv") from None
+
+
+def _subscriber_csv_export(rows: list[dict], internal: list[str]) -> str:
+    """Export persisted public fields only, safe to open as a spreadsheet."""
+    if not isinstance(rows, list) or len(rows) > 200:
+        raise StateError("Subscriber export state is invalid")
+    required = {validate_email(address) for address in internal}
+    output = StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\r\n")
+    writer.writerow(("email", "status"))
+    for row in rows:
+        if not isinstance(row, dict):
+            raise StateError("Subscriber export state is invalid")
+        try:
+            address = validate_email(row.get("email"))
+        except SubscriptionError:
+            raise StateError("Subscriber export state is invalid") from None
+        status = row.get("status")
+        if status not in ("pending", "confirmed", "seeded", "unsubscribed", "suppressed"):
+            raise StateError("Subscriber export state is invalid")
+        if address in required:
+            continue
+        if address[0] in _CSV_TEXT_LEADERS:
+            address = _CSV_TEXT_MARKER + address
+        writer.writerow((address, status))
+    return "\ufeff" + output.getvalue()
+
+
 class SpaceApplication:
     def __init__(self, environment=None, *, store_factory=None,
                  subscription_factory=None, github_request=None,
@@ -312,9 +397,14 @@ class SpaceApplication:
         consent = body.get("consent", False)
         if type(consent) is not bool:
             raise AppError(400, "invalid_request")
-        if action == "add":
-            _body_fields(body, {"action", "emails", "status", "consent"})
+        if action in ("add", "import_csv"):
+            _body_fields(body, {"action", "status", "consent", "csv" if action == "import_csv" else "emails"})
             status = _string(body, "status", 16)
+            emails = body.get("emails")
+            if action == "import_csv":
+                if status not in ("pending", "confirmed") or (status == "confirmed" and consent is not True):
+                    raise AppError(400, "invalid_request")
+                emails = _subscriber_csv_emails(body.get("csv"))
         elif action in ("suppress", "update_status"):
             _body_fields(body, {"action", "id"} if action == "suppress"
                          else {"action", "id", "status", "consent"})
@@ -327,8 +417,8 @@ class SpaceApplication:
         internal = self._fixed_internal_recipients()
         service = self._new_subscription_service()
         try:
-            if action == "add":
-                return service.admin_add_subscribers(body.get("emails"), status, consent=consent, internal=internal)
+            if action in ("add", "import_csv"):
+                return service.admin_add_subscribers(emails, status, consent=consent, internal=internal)
             if action == "suppress":
                 return service.admin_suppress(identifier, internal=internal)
             return service.admin_update_status(identifier, status, consent=consent, internal=internal)
@@ -832,6 +922,10 @@ class SpaceApplication:
             except StateError as error:
                 return 503, {"error": "state_unavailable", "error_stage": stage,
                              "state_error_type": _private_error_details(error)["error_type"]}
+        if method == "GET" and path == ADMIN_SUBSCRIBERS_PATH + "/export":
+            internal = self._fixed_internal_recipients()
+            service = self._new_subscription_service()
+            return 200, {"csv": _subscriber_csv_export(service.list_subscribers(internal=internal), internal)}
         if method == "POST" and path == "/api/admin/confirmation-status":
             _body_fields(body, {"email"})
             try:

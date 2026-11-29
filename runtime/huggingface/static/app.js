@@ -568,6 +568,52 @@
     subscriberNotFound: '未找到该订阅记录，请刷新名单后重试。',
     subscriberBatchTooLarge: '本批内容过大，请减少邮箱数量后重试。'
   });
+  Object.assign(TEXT.en, {
+    subscriberUnsubscribeConfirm: 'Unsubscribe {email}? This stops future briefings for this address.',
+    subscriberUnsubscribing: 'Unsubscribing…', subscriberUnsubscribed: 'This address has been unsubscribed.',
+    subscriberUnsubscribeFor: 'Unsubscribe {email}',
+    subscriberExport: 'Export CSV', subscriberExporting: 'Preparing CSV…',
+    subscriberExportHelp: 'Export the saved list with spreadsheet-safe escaping; import it here to restore the original addresses.',
+    subscriberExported: 'CSV download prepared from the saved list.',
+    subscriberExportFailed: 'The CSV export could not be prepared. Please try again.',
+    subscriberImportTitle: 'Import a file', subscriberImportFile: 'CSV or TXT file',
+    subscriberImportButton: 'Import CSV', subscriberImporting: 'Importing…',
+    subscriberImportHelp: 'Use a UTF-8 CSV or TXT file, with or without BOM, up to 28 KiB and 100 addresses. Use an email column or one address per line. Only email addresses are imported; choose their initial status below.',
+    subscriberImportConsent: 'I confirm that every recipient in this file has already agreed to receive Lévy Quant emails.',
+    subscriberImportNote: 'Choosing a file does not add anyone. Click Import CSV to save. This action sends no email; existing and protected records are not reactivated.',
+    subscriberFileReading: 'Reading the selected file…',
+    subscriberFileReady: 'File ready. Review the initial status, then click Import CSV.',
+    subscriberFileSelected: '{name} · {bytes} bytes',
+    subscriberChooseFile: 'Choose a CSV or TXT file first.',
+    subscriberFileType: 'Choose a .csv or .txt file encoded as UTF-8.',
+    subscriberFileEncoding: 'The file could not be read as valid UTF-8. Save it as UTF-8 and choose it again.',
+    subscriberFileTooLarge: 'The file or encoded request is too large. Use a file of at most 28 KiB with fewer addresses.',
+    subscriberFileEmpty: 'The selected file is empty.',
+    subscriberCsvInvalid: 'The CSV could not be imported. Check its email column, rows and quotation marks; no entries from this batch were added.'
+  });
+  Object.assign(TEXT.zh, {
+    subscriberUnsubscribeConfirm: '确定取消 {email} 的订阅吗？该地址将不再接收后续日报。',
+    subscriberUnsubscribing: '正在取消订阅…', subscriberUnsubscribed: '已取消该地址的订阅。',
+    subscriberUnsubscribeFor: '取消 {email} 的订阅',
+    subscriberExport: '导出 CSV', subscriberExporting: '正在准备 CSV…',
+    subscriberExportHelp: '导出已保存的名单，并对表格公式做安全转义；可在本页导回以还原原始地址。',
+    subscriberExported: '已按保存的名单准备 CSV 下载。',
+    subscriberExportFailed: '暂时无法准备 CSV 导出，请重试。',
+    subscriberImportTitle: '从文件导入', subscriberImportFile: 'CSV 或 TXT 文件',
+    subscriberImportButton: '导入 CSV', subscriberImporting: '正在导入…',
+    subscriberImportHelp: '支持 UTF-8 的 CSV 或 TXT 文件，可含 BOM，最大 28 KiB、100 个邮箱。使用 email 列或每行一个邮箱；仅导入邮箱，初始状态由下方选择决定。',
+    subscriberImportConsent: '我确认文件中的每位收件人均已事先同意接收 Lévy Quant 邮件。',
+    subscriberImportNote: '选择文件不会添加任何人。点击“导入 CSV”才会保存；此操作不发送邮件，也不会重新激活已有或受保护的记录。',
+    subscriberFileReading: '正在读取所选文件…',
+    subscriberFileReady: '文件已就绪。请核对初始状态后点击“导入 CSV”。',
+    subscriberFileSelected: '{name} · {bytes} 字节',
+    subscriberChooseFile: '请先选择 CSV 或 TXT 文件。',
+    subscriberFileType: '请选择 UTF-8 编码的 .csv 或 .txt 文件。',
+    subscriberFileEncoding: '无法按有效 UTF-8 读取文件，请另存为 UTF-8 后重新选择。',
+    subscriberFileTooLarge: '文件或编码后的请求过大。请使用不超过 28 KiB 的文件，并减少邮箱数量。',
+    subscriberFileEmpty: '所选文件为空。',
+    subscriberCsvInvalid: 'CSV 未能导入，请检查 email 列、各行内容和引号。本批没有添加任何记录。'
+  });
   const DELIVERY_COUNT_FIELDS = [
     ['recipient_count', 'deliveryPlanned'], ['accepted', 'deliveryAccepted'], ['rejected', 'deliveryRejected'],
     ['uncertain', 'deliveryUncertain'], ['reserved', 'deliveryReserved'], ['pending', 'deliveryPending'],
@@ -607,6 +653,8 @@
   const pendingSubscriberActions = new Set();
   const subscriberRowDrafts = new Map();
   let subscriberAdd = emptySubscriberAdd();
+  let subscriberImport = emptySubscriberImport();
+  let subscriberExport = {busy: false, message: '', error: false};
   let subscriberLoadSequence = 0;
   const archiveState = {months: [], month: '', query: '', date: '', results: null, selected: null,
     indexLoading: true, indexError: '', searching: false, searchError: '', opening: false, openError: ''};
@@ -702,7 +750,7 @@
       }
       const failure = errorFor(sessionExpired ? 'adminSessionExpired' : response.status === 401 ? 'msgInvalidAdmin' : response.status === 429 ? 'msgRateLimited' :
         response.status === 503 ? 'msgTemporaryUnavailable' : 'msgOperationFailed', response.status);
-      if (path === '/api/admin/subscribers' && ['invalid_request', 'subscriber_status_conflict', 'subscriber_capacity', 'subscriber_not_found'].includes(data?.error)) {
+      if (path === '/api/admin/subscribers' && ['invalid_request', 'invalid_subscriber_csv', 'subscriber_status_conflict', 'subscriber_capacity', 'subscriber_not_found'].includes(data?.error)) {
         failure.subscriberCode = data.error;
       }
       throw failure;
@@ -1394,7 +1442,12 @@
     subscriberLoadSequence += 1;
     subscriberRowDrafts.clear();
     subscriberAdd = emptySubscriberAdd();
+    subscriberImport = emptySubscriberImport();
+    subscriberExport = {busy: false, message: '', error: false};
+    if ($('subscriber-import-file')) $('subscriber-import-file').value = '';
     renderSubscriberAdd();
+    renderSubscriberImport();
+    renderSubscriberExport();
     message('subscriber-management-status', '');
     moomooLoadSequence += 1;
     moomooSettings.draft = '';
@@ -1451,6 +1504,17 @@
   function emptySubscriberAdd() {
     return {emails: '', status: 'pending', consent: false, busy: false, message: '', error: false, values: {}};
   }
+  function emptySubscriberImport() {
+    return {name: '', bytes: 0, csv: '', status: 'pending', consent: false, reading: false,
+      readSequence: 0, busy: false, message: '', error: false, values: {}};
+  }
+  function subscriberImportBody(state) {
+    return {action: 'import_csv', csv: state.csv, status: state.status,
+      ...(state.status === 'confirmed' ? {consent: true} : {})};
+  }
+  function subscriberEncodedBytes(value) {
+    return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+  }
   function parseSubscriberEmails(value) {
     const emails = value.trim().split(/[\s,;，；、]+/u).filter(Boolean);
     if (emails.length > 100) return {emails, error: 'subscriberTooMany'};
@@ -1463,13 +1527,14 @@
     return {emails, error: invalid ? 'subscriberEmailsInvalid' : ''};
   }
   function subscriberMutationBusy() {
-    return subscriberAdd.busy || pendingSubscriberActions.size > 0 || logoutBusy || adminSessionRestoring;
+    return subscriberAdd.busy || subscriberImport.busy || subscriberImport.reading || pendingSubscriberActions.size > 0 || logoutBusy || adminSessionRestoring;
   }
   function subscriberLocked(item) {
     return item.status_locked === true || !['pending', 'confirmed', 'seeded'].includes(item.status) ||
       typeof item.id !== 'string' || !item.id;
   }
   function subscriberErrorKey(error) {
+    if (error.subscriberCode === 'invalid_subscriber_csv') return 'subscriberCsvInvalid';
     if (error.subscriberCode === 'subscriber_capacity') return 'subscriberCapacity';
     if (error.status === 409) return 'subscriberConflict';
     if (error.status === 404) return 'subscriberNotFound';
@@ -1499,6 +1564,110 @@
       (parsed.emails.length ? missingConsent ? 'subscriberConsentRequired' : 'subscriberReady' : ''),
       state.message ? state.error : !!parsed.error, state.message ? state.values : {count: parsed.emails.length});
   }
+  function renderSubscriberImport() {
+    const field = $('subscriber-import-file');
+    if (!field) return;
+    const state = subscriberImport;
+    const disabled = !hasAdminSession() || subscriberMutationBusy() || view.subscribersLoading || view.subscribersUnavailable;
+    const missingConsent = state.status === 'confirmed' && !state.consent;
+    const oversized = !!state.csv && subscriberEncodedBytes(subscriberImportBody(state)) > 32768;
+    field.disabled = disabled;
+    field.setAttribute('aria-invalid', String(state.error && ['subscriberCsvInvalid', 'subscriberFileType',
+      'subscriberFileEncoding', 'subscriberFileTooLarge', 'subscriberFileEmpty'].includes(state.message)));
+    $('subscriber-import-status-choice').value = state.status;
+    $('subscriber-import-status-choice').disabled = disabled;
+    $('subscriber-import-consent-label').hidden = state.status !== 'confirmed';
+    $('subscriber-import-consent').checked = state.consent;
+    $('subscriber-import-consent').disabled = disabled;
+    $('subscriber-import-form').setAttribute('aria-busy', String(state.busy || state.reading));
+    $('subscriber-import-button').disabled = disabled || !state.csv || missingConsent || oversized;
+    $('subscriber-import-button').textContent = t(state.busy ? 'subscriberImporting' : 'subscriberImportButton');
+    $('subscriber-import-file-name').textContent = state.name ? t('subscriberFileSelected', {name: state.name, bytes: state.bytes}) : '';
+    message('subscriber-import-status', state.reading ? 'subscriberFileReading' : state.message ||
+      (oversized ? 'subscriberFileTooLarge' : state.csv ? missingConsent ? 'subscriberConsentRequired' : 'subscriberFileReady' : ''),
+      state.error || oversized, state.values);
+  }
+  function renderSubscriberExport() {
+    const button = $('subscriber-export-button');
+    if (!button) return;
+    button.disabled = !hasAdminSession() || subscriberMutationBusy() || subscriberExport.busy;
+    button.textContent = t(subscriberExport.busy ? 'subscriberExporting' : 'subscriberExport');
+    button.setAttribute('aria-busy', String(subscriberExport.busy));
+    message('subscriber-export-status', subscriberExport.message, subscriberExport.error);
+  }
+  async function readSubscriberImportFile() {
+    if (!hasAdminSession() || subscriberMutationBusy()) return;
+    const state = subscriberImport, generation = adminGeneration, sequence = ++state.readSequence;
+    const file = $('subscriber-import-file').files?.[0];
+    Object.assign(state, {name: '', bytes: 0, csv: '', consent: false, message: '', error: false, values: {}});
+    if (!file) { renderSubscribers(); return; }
+    state.name = file.name; state.bytes = file.size;
+    if (!/\.(csv|txt)$/i.test(file.name)) { state.message = 'subscriberFileType'; state.error = true; renderSubscribers(); return; }
+    if (!Number.isSafeInteger(file.size) || file.size > 28672) { state.message = 'subscriberFileTooLarge'; state.error = true; renderSubscribers(); return; }
+    if (!file.size) { state.message = 'subscriberFileEmpty'; state.error = true; renderSubscribers(); return; }
+    state.reading = true;
+    renderSubscribers();
+    try {
+      const bytes = await file.arrayBuffer();
+      if (generation !== adminGeneration || state !== subscriberImport || sequence !== state.readSequence) return;
+      if (bytes.byteLength > 28672) throw errorFor('subscriberFileTooLarge');
+      const csv = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
+      if (!csv.trim()) throw errorFor('subscriberFileEmpty');
+      state.csv = csv;
+      if (subscriberEncodedBytes(subscriberImportBody(state)) > 32768) { state.csv = ''; throw errorFor('subscriberFileTooLarge'); }
+    } catch (error) {
+      if (generation !== adminGeneration || state !== subscriberImport || sequence !== state.readSequence) return;
+      state.message = ['subscriberFileTooLarge', 'subscriberFileEmpty'].includes(error.i18nKey) ? error.i18nKey : 'subscriberFileEncoding';
+      state.error = true;
+    } finally {
+      if (state === subscriberImport && sequence === state.readSequence) {
+        state.reading = false;
+        if (generation !== adminGeneration && hasAdminSession()) {
+          state.csv = ''; state.message = 'subscriberChooseFile'; state.error = true;
+          $('subscriber-import-file').value = '';
+        }
+        renderSubscribers();
+      }
+    }
+  }
+  async function importSubscribers() {
+    const state = subscriberImport;
+    if (!hasAdminSession() || subscriberMutationBusy() || view.subscribersLoading || view.subscribersUnavailable) return;
+    const body = subscriberImportBody(state);
+    if (!state.csv || !['pending', 'confirmed'].includes(state.status) || subscriberEncodedBytes(body) > 32768) {
+      state.message = state.csv ? 'subscriberFileTooLarge' : 'subscriberChooseFile'; state.error = true;
+      renderSubscriberImport(); $('subscriber-import-file').focus(); return;
+    }
+    if (state.status === 'confirmed' && !state.consent) {
+      state.message = 'subscriberConsentRequired'; state.error = true;
+      renderSubscriberImport(); $('subscriber-import-consent').focus(); return;
+    }
+    await commitSubscriberAdd(state, body, () => {
+      state.csv = ''; state.name = ''; state.bytes = 0; state.consent = false;
+      $('subscriber-import-file').value = '';
+    });
+  }
+  async function exportSubscribers() {
+    const state = subscriberExport, generation = adminGeneration;
+    if (!hasAdminSession() || subscriberMutationBusy() || state.busy) return;
+    state.busy = true; state.message = ''; state.error = false; renderSubscriberExport();
+    try {
+      const result = await api('/api/admin/subscribers/export', {admin: true});
+      if (generation !== adminGeneration || state !== subscriberExport) return;
+      if (typeof result?.csv !== 'string' || !result.csv || new TextEncoder().encode(result.csv).byteLength > 131072) throw errorFor('subscriberExportFailed');
+      const url = URL.createObjectURL(new Blob([result.csv], {type: 'text/csv;charset=utf-8'}));
+      const link = document.createElement('a');
+      link.href = url; link.download = 'levyquant-subscribers.csv'; link.rel = 'noopener'; link.hidden = true;
+      try { document.body.append(link); link.click(); }
+      finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
+      state.message = 'subscriberExported';
+    } catch (error) {
+      if (error.stale || generation !== adminGeneration || state !== subscriberExport) return;
+      state.message = error.status === 429 ? 'msgRateLimited' : 'subscriberExportFailed'; state.error = true;
+    } finally {
+      if (state === subscriberExport) { state.busy = false; renderSubscriberExport(); }
+    }
+  }
   async function reloadSubscriberList() {
     if (!hasAdminSession()) return false;
     view.subscribersLoading = true;
@@ -1507,7 +1676,7 @@
     catch { return false; }
   }
   async function addSubscribers() {
-    const state = subscriberAdd, generation = adminGeneration, parsed = parseSubscriberEmails(state.emails);
+    const state = subscriberAdd, parsed = parseSubscriberEmails(state.emails);
     if (!hasAdminSession() || subscriberMutationBusy() || view.subscribersLoading || view.subscribersUnavailable) return;
     if (!parsed.emails.length || parsed.error || !['pending', 'confirmed'].includes(state.status)) {
       state.message = parsed.error || 'subscriberEmailsInvalid'; state.error = true;
@@ -1517,47 +1686,57 @@
       state.message = 'subscriberConsentRequired'; state.error = true;
       renderSubscriberAdd(); $('subscriber-add-consent').focus(); return;
     }
+    await commitSubscriberAdd(state, {action: 'add', emails: parsed.emails, status: state.status,
+      ...(state.status === 'confirmed' ? {consent: true} : {})}, () => { state.emails = ''; state.consent = false; });
+  }
+  async function commitSubscriberAdd(state, body, clearInput) {
+    const generation = adminGeneration;
+    const currentState = () => state === subscriberAdd || state === subscriberImport;
     state.busy = true; state.message = ''; state.error = false; subscriberLoadSequence += 1;
     renderSubscribers();
     try {
-      const result = await api('/api/admin/subscribers', {method: 'POST', admin: true,
-        body: {action: 'add', emails: parsed.emails, status: state.status, ...(state.status === 'confirmed' ? {consent: true} : {})}});
-      if (generation !== adminGeneration || state !== subscriberAdd) return;
+      const result = await api('/api/admin/subscribers', {method: 'POST', admin: true, body});
+      if (generation !== adminGeneration || !currentState()) return;
       if (!result || !['added', 'skipped'].every(key => Number.isInteger(result[key]) && result[key] >= 0 && result[key] <= 100)) throw errorFor('subscriberSaveFailed');
-      state.emails = ''; state.consent = false;
+      clearInput();
       state.values = {added: result.added, skipped: result.skipped}; state.message = 'subscriberAdded';
       subscriberLoadSequence += 1;
       const refreshed = await reloadSubscriberList();
-      if (generation !== adminGeneration || state !== subscriberAdd) return;
+      if (generation !== adminGeneration || !currentState()) return;
       if (!refreshed) state.message = 'subscriberAddRefreshFailed';
     } catch (error) {
-      if (error.stale || generation !== adminGeneration || state !== subscriberAdd) return;
+      if (error.stale || generation !== adminGeneration || !currentState()) return;
       state.message = subscriberErrorKey(error); state.error = true;
     } finally {
-      if (state === subscriberAdd) {
+      if (currentState()) {
         state.busy = false;
         if (generation !== adminGeneration && hasAdminSession()) { state.message = 'subscriberSaveFailed'; state.error = true; }
         renderSubscribers();
       }
     }
   }
-  async function saveSubscriberStatus(item, draft, rowId) {
+  async function saveSubscriberStatus(item, draft, rowId, action = 'update_status') {
+    const unsubscribe = action === 'suppress';
+    const target = unsubscribe ? 'suppressed' : draft.value;
     if (!hasAdminSession() || subscriberMutationBusy() || view.subscribersLoading || view.subscribersUnavailable ||
-      subscriberLocked(item) || !['pending', 'confirmed', 'suppressed'].includes(draft.value) || draft.value === item.status) return;
-    if (draft.value === 'confirmed' && !draft.consent) {
+      subscriberLocked(item) || !['pending', 'confirmed', 'suppressed'].includes(target) || target === item.status) return;
+    if (unsubscribe && !window.confirm(t('subscriberUnsubscribeConfirm', {email: item.email || '—'}))) return;
+    if (target === 'confirmed' && !draft.consent) {
       draft.message = 'subscriberConsentRequired'; draft.error = true;
       message('subscriber-management-status', draft.message, true); renderSubscribers(rowId); return;
     }
     const generation = adminGeneration, key = String(generation) + ':' + item.id;
     pendingSubscriberActions.add(key); subscriberLoadSequence += 1;
-    draft.message = ''; draft.error = false;
+    draft.message = ''; draft.error = false; draft.pendingAction = action;
     renderSubscribers();
     try {
       const result = await api('/api/admin/subscribers', {method: 'POST', admin: true,
-        body: {action: 'update_status', id: item.id, status: draft.value, ...(draft.value === 'confirmed' ? {consent: true} : {})}});
+        body: unsubscribe ? {action: 'suppress', id: item.id} :
+          {action: 'update_status', id: item.id, status: target, ...(target === 'confirmed' ? {consent: true} : {})}});
       if (generation !== adminGeneration || subscriberRowDrafts.get(item.id) !== draft) return;
-      if (result?.status !== draft.value) throw errorFor('subscriberSaveFailed');
-      draft.consent = false; draft.message = 'subscriberStatusSaved';
+      if (result?.status !== target) throw errorFor('subscriberSaveFailed');
+      draft.value = target; draft.consent = false;
+      draft.message = unsubscribe ? 'subscriberUnsubscribed' : 'subscriberStatusSaved';
       message('subscriber-management-status', draft.message);
       subscriberLoadSequence += 1;
       const refreshed = await reloadSubscriberList();
@@ -1570,6 +1749,7 @@
     } finally {
       pendingSubscriberActions.delete(key);
       if (subscriberRowDrafts.get(item.id) === draft) {
+        draft.pendingAction = '';
         if (generation !== adminGeneration && hasAdminSession()) {
           draft.message = 'subscriberSaveFailed'; draft.error = true;
           message('subscriber-management-status', draft.message, true);
@@ -1581,6 +1761,8 @@
   function renderSubscribers(focusId = '') {
     renderCapacityNotice();
     renderSubscriberAdd();
+    renderSubscriberImport();
+    renderSubscriberExport();
     const tbody = $('subscribers-body');
     if (!tbody) return;
     tbody.replaceChildren();
@@ -1653,13 +1835,22 @@
         const button = document.createElement('button');
         button.className = 'button secondary subscriber-save';
         button.type = 'button';
-        button.textContent = t(pendingSubscriberActions.has(String(adminGeneration) + ':' + item.id) ? 'subscriberSaving' : 'subscriberSave');
+        const ownBusy = pendingSubscriberActions.has(String(adminGeneration) + ':' + item.id);
+        button.textContent = t(ownBusy && draft.pendingAction !== 'suppress' ? 'subscriberSaving' : 'subscriberSave');
         button.setAttribute('aria-label', t('subscriberSaveFor', {email: item.email || '—'}));
         button.setAttribute('aria-describedby', feedback.id);
         button.disabled = subscriberMutationBusy() || draft.value === item.status ||
           !['pending', 'confirmed', 'suppressed'].includes(draft.value) || (draft.value === 'confirmed' && !draft.consent);
         button.addEventListener('click', () => saveSubscriberStatus(item, draft, rowId));
-        action.append(button, feedback);
+        const unsubscribe = document.createElement('button');
+        unsubscribe.type = 'button'; unsubscribe.className = 'button secondary subscriber-unsubscribe';
+        unsubscribe.textContent = t(ownBusy && draft.pendingAction === 'suppress' ? 'subscriberUnsubscribing' : 'unsubscribeAction');
+        unsubscribe.setAttribute('aria-label', t('subscriberUnsubscribeFor', {email: item.email || '—'}));
+        unsubscribe.setAttribute('aria-describedby', feedback.id);
+        unsubscribe.disabled = subscriberMutationBusy();
+        unsubscribe.addEventListener('click', () => saveSubscriberStatus(item, draft, rowId, 'suppress'));
+        const actions = document.createElement('div'); actions.className = 'subscriber-row-actions';
+        actions.append(button, unsubscribe); action.append(actions, feedback);
       } else {
         const note = document.createElement('span'); note.className = 'small muted'; note.textContent = t('subscriberLocked'); action.append(note);
       }
@@ -2039,6 +2230,20 @@
       renderSubscriberAdd();
     });
     $('subscriber-add-form').addEventListener('submit', event => { event.preventDefault(); addSubscribers(); });
+    $('subscriber-import-file').addEventListener('change', readSubscriberImportFile);
+    $('subscriber-import-status-choice').addEventListener('change', event => {
+      if (subscriberMutationBusy()) return;
+      subscriberImport.status = event.target.value;
+      subscriberImport.consent = false; subscriberImport.message = ''; subscriberImport.error = false;
+      renderSubscriberImport();
+    });
+    $('subscriber-import-consent').addEventListener('change', event => {
+      if (subscriberMutationBusy()) return;
+      subscriberImport.consent = event.target.checked; subscriberImport.message = ''; subscriberImport.error = false;
+      renderSubscriberImport();
+    });
+    $('subscriber-import-form').addEventListener('submit', event => { event.preventDefault(); importSubscribers(); });
+    $('subscriber-export-button').addEventListener('click', exportSubscribers);
     $('admin-login-email').addEventListener('input', event => {
       if (emailLogin.requestBusy || emailLogin.verifyBusy || recoveryLoginBusy || logoutBusy || adminSessionRestoring) return;
       if (emailLogin.email !== event.target.value && emailLogin.challengeId) {

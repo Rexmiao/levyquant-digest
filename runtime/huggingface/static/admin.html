@@ -78,6 +78,8 @@
           <div class="section-top"><p class="eyebrow" data-i18n="adminSubscribersEyebrow">SUBSCRIBERS</p><span id="subscriber-count" class="quiet"></span></div>
           <h2 data-i18n="adminSubscribersTitle">Subscriber list</h2>
           <p class="small muted" data-i18n="adminSubscribersCopy">Public signups confirm by email. Administrators may confirm a recipient only with their prior consent. Fixed internal recipients remain on a separate protected list.</p>
+          <div class="subscriber-toolbar"><button id="subscriber-export-button" class="button secondary" type="button" data-i18n="subscriberExport" disabled>Export CSV</button><span class="small muted" data-i18n="subscriberExportHelp">Export the saved list with spreadsheet-safe escaping; import it here to restore the original addresses.</span></div>
+          <p id="subscriber-export-status" class="form-status subscriber-feedback" role="status" aria-live="polite" aria-atomic="true"></p>
           <div class="table-scroll subscriber-table-scroll" role="region" tabindex="0" aria-label="Subscriber list and status controls" data-i18n-aria-label="subscriberTableLabel"><table class="subscriber-table"><thead><tr><th scope="col" data-i18n="adminEmailColumn">Email</th><th scope="col" data-i18n="adminStatusColumn">Status</th><th scope="col" data-i18n="adminActionColumn">Manage</th></tr></thead><tbody id="subscribers-body"></tbody></table></div>
           <p id="subscriber-management-status" class="form-status subscriber-feedback" role="status" aria-live="polite" aria-atomic="true"></p>
           <p class="small muted" data-i18n="subscriberStatusHelp">Changes take effect only after Save. Opted-out or protected records cannot be reactivated here.</p>
@@ -93,6 +95,20 @@
             <label id="subscriber-add-consent-label" class="subscriber-consent" hidden><input id="subscriber-add-consent" type="checkbox" aria-describedby="subscriber-add-status"><span data-i18n="subscriberConsent">I confirm that every address above has already agreed to receive Lévy Quant emails.</span></label>
             <p class="small muted subscriber-add-note" data-i18n="subscriberAddHelp">This action sends no email. Pending entries do not receive the briefing. Existing addresses and fixed internal recipients are skipped.</p>
             <p id="subscriber-add-status" class="form-status subscriber-feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+          </form>
+          <form id="subscriber-import-form" class="subscriber-add-form subscriber-import-form" novalidate>
+            <h3 data-i18n="subscriberImportTitle">Import a file</h3>
+            <label for="subscriber-import-file" data-i18n="subscriberImportFile">CSV or TXT file</label>
+            <input id="subscriber-import-file" type="file" accept=".csv,.txt,text/csv,text/plain,application/vnd.ms-excel" aria-describedby="subscriber-import-help subscriber-import-file-name subscriber-import-status">
+            <p id="subscriber-import-help" class="small muted" data-i18n="subscriberImportHelp">Use a UTF-8 CSV or TXT file, with or without BOM, up to 28 KiB and 100 addresses. Use an email column or one address per line. Only email addresses are imported; choose their initial status below.</p>
+            <p id="subscriber-import-file-name" class="small muted"></p>
+            <div class="subscriber-add-controls">
+              <div><label for="subscriber-import-status-choice" data-i18n="subscriberInitialStatus">Initial status</label><select id="subscriber-import-status-choice"><option value="pending" data-i18n="statePending">Pending confirmation</option><option value="confirmed" data-i18n="stateConfirmed">Confirmed</option></select></div>
+              <button id="subscriber-import-button" class="button primary" type="submit" data-i18n="subscriberImportButton" disabled>Import CSV</button>
+            </div>
+            <label id="subscriber-import-consent-label" class="subscriber-consent" hidden><input id="subscriber-import-consent" type="checkbox" aria-describedby="subscriber-import-status"><span data-i18n="subscriberImportConsent">I confirm that every recipient in this file has already agreed to receive Lévy Quant emails.</span></label>
+            <p class="small muted subscriber-add-note" data-i18n="subscriberImportNote">Choosing a file does not add anyone. Click Import CSV to save. This action sends no email; existing and protected records are not reactivated.</p>
+            <p id="subscriber-import-status" class="form-status subscriber-feedback" role="status" aria-live="polite" aria-atomic="true"></p>
           </form>
         </section>
       </div>
