@@ -1522,14 +1522,13 @@ class ThemeBootstrapTests(unittest.TestCase):
         import base64, hashlib, re
         expected = "'sha256-" + base64.b64encode(hashlib.sha256(space_app.THEME_BOOTSTRAP.encode()).digest()).decode() + "'"
         self.assertEqual(space_app.THEME_BOOTSTRAP_CSP, expected)
-        for name in ("index.html", "archive.html", "calendar.html"):
+        for name in ("index.html", "archive.html", "calendar.html", "admin.html"):
             with self.subTest(page=name):
                 page = (self.STATIC / name).read_text(encoding="utf-8")
                 inline = re.findall(r"<script>(.*?)</script>", page, re.S)
                 self.assertEqual(inline, [space_app.THEME_BOOTSTRAP])
                 self.assertLess(page.index("<script>"), page.index('href="/static/app.css"'))
-        admin = (self.STATIC / "admin.html").read_text(encoding="utf-8")
-        self.assertEqual(re.findall(r"<script>(.*?)</script>", admin, re.S), [])
+                self.assertIn('data-theme-choice="dark"', page)
 
 
 class AdminOriginParsingTests(unittest.TestCase):
