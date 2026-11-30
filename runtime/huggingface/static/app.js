@@ -329,6 +329,66 @@
     moomooInvalid: '请输入 1–8 行非空关键词，每行最多 200 个字符，且不含控制字符。'
   });
   Object.assign(TEXT.en, {
+    keyDatesEyebrow: 'KEY DATES', keyDatesTitle: 'Key dates calendar',
+    keyDatesCopy: 'Official dates (Fed, BLS, BEA, SEC) load automatically. Add events the schedules do not cover, rank any event by whether it can move the whole market, and write this month\'s notes. Notes are shown as editorial views. Saving sends no email.',
+    keyDatesPublicLink: 'Public calendar file:', keyDatesTableLabel: 'Upcoming key dates',
+    keyDatesDate: 'Date', keyDatesEvent: 'Event', keyDatesImportance: 'Importance', keyDatesOrigin: 'Origin',
+    keyDatesTime: 'Time (New York, optional)', keyDatesCategory: 'Category', keyDatesStatusLabel: 'Status',
+    keyDatesConfirmed: 'Confirmed', keyDatesTentative: 'Tentative', keyDatesTickers: 'Tickers (optional)',
+    keyDatesImportance1: '1 · Can move the whole market', keyDatesImportance2: '2 · Secondary', keyDatesImportance3: '3 · Usually ignorable',
+    keyDatesTitleZh: 'Chinese title', keyDatesTitleEn: 'English title',
+    keyDatesSourceUrl: 'Source link (https, required)', keyDatesSourceName: 'Source name (optional)',
+    keyDatesNoteZh: 'This month\'s take, Chinese (editorial, optional)', keyDatesNoteEn: 'This month\'s take, English (editorial, optional)',
+    keyDatesFormHelp: 'Official events accept only importance and notes. A note appears only in the edition whose language it is written in.',
+    keyDatesAddTitle: 'Add an event', keyDatesEditTitle: 'Edit event', keyDatesAnnotateTitle: 'Rank or annotate an official event',
+    keyDatesAdd: 'Add event', keyDatesSave: 'Save changes', keyDatesCancel: 'Cancel editing',
+    keyDatesEdit: 'Edit', keyDatesDelete: 'Delete', keyDatesAnnotate: 'Rank / note',
+    keyDatesOfficial: 'Official', keyDatesManual: 'Added manually',
+    keyDatesDeleteConfirm: 'Delete this manually added event? This cannot be undone.',
+    keyDatesLoading: 'Loading key dates…', keyDatesLoaded: '{count} events in the next 180 days.',
+    keyDatesEmpty: 'No events in the next 180 days.', keyDatesSaving: 'Saving…', keyDatesSaved: 'Saved.',
+    keyDatesConflict: 'Another session changed the calendar. It has been reloaded; check and save again.',
+    keyDatesUnavailable: 'The calendar could not be loaded or saved. Try Refresh status.',
+    keyDatesInvalid: 'Check the fields: a date, a title and an https source link are required.',
+    keyDatesGaps: 'Some official sources could not be read just now: {names}.',
+    keyMonthTitle: 'Editor\'s note for the month', keyMonthHelp: 'Shown at the top of the full month view on the first trading day, labelled as an editorial view.',
+    keyMonthLabel: 'Month', keyMonthZh: 'Chinese note', keyMonthEn: 'English note', keyMonthSave: 'Save note',
+    keyCategory_fomc: 'Fed decision', keyCategory_cpi: 'Inflation (CPI)', keyCategory_nfp: 'Jobs report',
+    keyCategory_pce: 'PCE / income', keyCategory_gdp: 'GDP', keyCategory_ppi: 'PPI', keyCategory_jolts: 'JOLTS',
+    keyCategory_sec_filing: 'SEC filing', keyCategory_earnings: 'Earnings / company event',
+    keyCategory_funding: 'Funding deadline', keyCategory_lockup: 'Lock-up expiry', keyCategory_other: 'Other'
+  });
+  Object.assign(TEXT.zh, {
+    keyDatesEyebrow: '关键日期', keyDatesTitle: '关键日期日历',
+    keyDatesCopy: '官方日期（美联储、BLS、BEA、SEC）自动读取。可以添加官方日程没有的事件，按“能不能改变大盘方向”给任何事件排重要度，并写本月看点。看点会标注为编辑观点。保存不会发送邮件。',
+    keyDatesPublicLink: '公开日历文件：', keyDatesTableLabel: '即将到来的关键日期',
+    keyDatesDate: '日期', keyDatesEvent: '事件', keyDatesImportance: '重要度', keyDatesOrigin: '来源类型',
+    keyDatesTime: '时间（纽约，可不填）', keyDatesCategory: '分类', keyDatesStatusLabel: '状态',
+    keyDatesConfirmed: '已确认', keyDatesTentative: '待定', keyDatesTickers: '股票代码（可不填）',
+    keyDatesImportance1: '1 · 可能改变大盘方向', keyDatesImportance2: '2 · 次要', keyDatesImportance3: '3 · 基本可以不看',
+    keyDatesTitleZh: '中文标题', keyDatesTitleEn: '英文标题',
+    keyDatesSourceUrl: '来源链接（https，必填）', keyDatesSourceName: '来源名称（可不填）',
+    keyDatesNoteZh: '本月看点（中文，编辑观点，可不填）', keyDatesNoteEn: '本月看点（英文，编辑观点，可不填）',
+    keyDatesFormHelp: '官方事件只能修改重要度和看点。看点只出现在对应语言的版本里。',
+    keyDatesAddTitle: '添加事件', keyDatesEditTitle: '编辑事件', keyDatesAnnotateTitle: '给官方事件排重要度或写看点',
+    keyDatesAdd: '添加事件', keyDatesSave: '保存修改', keyDatesCancel: '取消编辑',
+    keyDatesEdit: '编辑', keyDatesDelete: '删除', keyDatesAnnotate: '重要度 / 看点',
+    keyDatesOfficial: '官方', keyDatesManual: '手动添加',
+    keyDatesDeleteConfirm: '删除这条手动添加的事件？删除后无法恢复。',
+    keyDatesLoading: '正在加载关键日期…', keyDatesLoaded: '未来 180 天共 {count} 个事件。',
+    keyDatesEmpty: '未来 180 天没有事件。', keyDatesSaving: '正在保存…', keyDatesSaved: '已保存。',
+    keyDatesConflict: '另一个会话改过日历，已重新加载，请检查后再保存。',
+    keyDatesUnavailable: '无法加载或保存日历，请点“刷新状态”。',
+    keyDatesInvalid: '请检查字段：日期、标题和 https 来源链接为必填。',
+    keyDatesGaps: '暂时读不到部分官方来源：{names}。',
+    keyMonthTitle: '本月编辑总评', keyMonthHelp: '在每月第一个交易日的完整月度视图顶部显示，并标注为编辑观点。',
+    keyMonthLabel: '月份', keyMonthZh: '中文总评', keyMonthEn: '英文总评', keyMonthSave: '保存总评',
+    keyCategory_fomc: '美联储决议', keyCategory_cpi: '通胀（CPI）', keyCategory_nfp: '就业报告',
+    keyCategory_pce: 'PCE 与收入', keyCategory_gdp: 'GDP', keyCategory_ppi: 'PPI', keyCategory_jolts: '职位空缺',
+    keyCategory_sec_filing: 'SEC 文件', keyCategory_earnings: '财报与公司活动',
+    keyCategory_funding: '拨款期限', keyCategory_lockup: '限售解禁', keyCategory_other: '其他'
+  });
+  Object.assign(TEXT.en, {
     adminEmailLoginCopy: 'Sign in with an email verification code. This browser stays signed in for up to eight hours, including after refresh, until you sign out.',
     adminLoginEmailLabel: 'Administrator email',
     adminRequestCode: 'Send verification code',
@@ -658,6 +718,9 @@
   let moomooLoadSequence = 0;
   let deliveryLoadSequence = 0;
   let moomooSettings = emptyMoomooSettings();
+  const KEY_DATE_CATEGORIES = ['fomc', 'cpi', 'nfp', 'pce', 'gdp', 'ppi', 'jolts', 'sec_filing', 'earnings', 'funding', 'lockup', 'other'];
+  let keyDates = emptyKeyDates();
+  let keyDatesSequence = 0;
   const currentMessages = new Map();
   const pendingSubscriberActions = new Set();
   const subscriberRowDrafts = new Map();
@@ -827,6 +890,7 @@
       renderSubscribers();
       renderDeliveryReport();
       renderMoomooSettings();
+      renderKeyDates();
       renderEmailLogin();
     } else {
       renderPublicState();
@@ -1467,6 +1531,10 @@
     moomooSettings.revision = null;
     moomooSettings = emptyMoomooSettings();
     renderMoomooSettings();
+    keyDatesSequence += 1;
+    keyDates = emptyKeyDates();
+    resetKeyDateForm();
+    renderKeyDates();
     $('admin-token').value = '';
     setAdminScreen('login');
     $('admin-session-retry').hidden = true;
@@ -2208,6 +2276,224 @@
     }
     if (generation === adminGeneration && state === moomooSettings) renderMoomooSettings();
   }
+  function emptyKeyDates() {
+    return {status: 'idle', revision: null, events: [], monthNotes: {}, gaps: [], editing: null, busy: false,
+      formStatus: '', formError: false, monthStatus: '', monthError: false};
+  }
+  function keyDatesResponse(value) {
+    if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0 || !Array.isArray(value.events) ||
+      typeof value.month_notes !== 'object' || value.month_notes === null) throw errorFor('keyDatesUnavailable');
+    const events = value.events.filter(row => row && typeof row.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.date || '') &&
+      KEY_DATE_CATEGORIES.includes(row.category) && [1, 2, 3].includes(row.importance));
+    return {revision: value.revision, events, monthNotes: value.month_notes,
+      gaps: Array.isArray(value.gaps) ? value.gaps.filter(gap => typeof gap === 'string') : []};
+  }
+  function keyDateTitle(row) {
+    return (language === 'zh' ? row.title_zh || row.title_en : row.title_en || row.title_zh) || '';
+  }
+  function renderKeyDates() {
+    const body = $('key-dates-body');
+    if (!body) return;
+    const state = keyDates;
+    const signedIn = hasAdminSession();
+    const rows = [];
+    for (const row of state.events) {
+      const tr = document.createElement('tr');
+      const date = document.createElement('td');
+      date.textContent = row.date + (row.time ? ' ' + row.time : '');
+      const event = document.createElement('td');
+      const title = document.createElement('div');
+      title.textContent = keyDateTitle(row);
+      const meta = document.createElement('div');
+      meta.className = 'small muted';
+      meta.textContent = t('keyCategory_' + row.category) + (row.status === 'tentative' ? ' · ' + t('keyDatesTentative') : '');
+      event.append(title, meta);
+      const note = language === 'zh' ? row.note_zh : row.note_en;
+      if (note) {
+        const noteNode = document.createElement('div');
+        noteNode.className = 'small key-date-note';
+        noteNode.textContent = note;
+        event.append(noteNode);
+      }
+      if (row.source_url && /^https:\/\//.test(row.source_url)) {
+        const link = document.createElement('a');
+        link.href = row.source_url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        link.className = 'small text-link'; link.textContent = row.source_name || row.source_url;
+        event.append(document.createElement('br'), link);
+      }
+      const importance = document.createElement('td');
+      importance.textContent = t('keyDatesImportance' + row.importance);
+      const origin = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = 'status-badge' + (row.origin === 'manual' ? ' internal-badge' : '');
+      badge.textContent = t(row.origin === 'manual' ? 'keyDatesManual' : 'keyDatesOfficial');
+      origin.append(badge);
+      const actions = document.createElement('td');
+      const edit = document.createElement('button');
+      edit.type = 'button'; edit.className = 'button secondary small-button';
+      edit.textContent = t(row.origin === 'manual' ? 'keyDatesEdit' : 'keyDatesAnnotate');
+      edit.disabled = !signedIn || state.busy || state.revision === null;
+      edit.addEventListener('click', () => startKeyDateEdit(row));
+      actions.append(edit);
+      if (row.origin === 'manual') {
+        const remove = document.createElement('button');
+        remove.type = 'button'; remove.className = 'button secondary small-button';
+        remove.textContent = t('keyDatesDelete');
+        remove.disabled = !signedIn || state.busy || state.revision === null;
+        remove.addEventListener('click', () => deleteKeyDate(row));
+        actions.append(' ', remove);
+      }
+      tr.append(date, event, importance, origin, actions);
+      rows.push(tr);
+    }
+    body.replaceChildren(...rows);
+    const status = $('key-dates-status');
+    let text = '';
+    if (signedIn) {
+      text = state.status === 'loading' ? t('keyDatesLoading') : state.status === 'unavailable' ? t('keyDatesUnavailable') :
+        state.status === 'conflict' ? t('keyDatesConflict') :
+        state.events.length ? t('keyDatesLoaded', {count: state.events.length}) : state.status === 'idle' ? '' : t('keyDatesEmpty');
+      if (state.gaps.length && state.status !== 'unavailable') text += ' ' + t('keyDatesGaps', {names: state.gaps.join(language === 'zh' ? '、' : ', ')});
+    }
+    status.textContent = text;
+    status.classList.toggle('error', ['unavailable', 'conflict'].includes(state.status));
+    const select = $('key-date-category');
+    if (select.options.length !== KEY_DATE_CATEGORIES.length) {
+      select.replaceChildren(...KEY_DATE_CATEGORIES.map(value => new Option(value, value)));
+      select.value = 'other';
+    }
+    for (const option of select.options) option.textContent = t('keyCategory_' + option.value);
+    const editing = state.editing;
+    const official = editing && editing.origin !== 'manual';
+    for (const id of ['key-date-date', 'key-date-time', 'key-date-category', 'key-date-status-choice', 'key-date-tickers',
+      'key-date-title-zh', 'key-date-title-en', 'key-date-source-url', 'key-date-source-name']) {
+      $(id).disabled = !signedIn || state.busy || official;
+    }
+    for (const id of ['key-date-importance', 'key-date-note-zh', 'key-date-note-en', 'key-month', 'key-month-zh', 'key-month-en']) {
+      $(id).disabled = !signedIn || state.busy;
+    }
+    $('key-date-form-title').textContent = t(!editing ? 'keyDatesAddTitle' : official ? 'keyDatesAnnotateTitle' : 'keyDatesEditTitle');
+    $('key-date-save-button').textContent = t(state.busy ? 'keyDatesSaving' : editing ? 'keyDatesSave' : 'keyDatesAdd');
+    $('key-date-save-button').disabled = !signedIn || state.busy || state.revision === null;
+    $('key-date-cancel-button').hidden = !editing;
+    $('key-month-save-button').disabled = !signedIn || state.busy || state.revision === null || !$('key-month').value;
+    const formStatus = $('key-date-form-status');
+    formStatus.textContent = signedIn && state.formStatus ? t(state.formStatus) : '';
+    formStatus.classList.toggle('error', state.formError);
+    formStatus.classList.toggle('success', !state.formError && !!state.formStatus);
+    const monthStatus = $('key-month-status');
+    monthStatus.textContent = signedIn && state.monthStatus ? t(state.monthStatus) : '';
+    monthStatus.classList.toggle('error', state.monthError);
+    monthStatus.classList.toggle('success', !state.monthError && !!state.monthStatus);
+  }
+  function resetKeyDateForm() {
+    if (!$('key-date-form')) return;
+    for (const id of ['key-date-date', 'key-date-time', 'key-date-tickers', 'key-date-title-zh', 'key-date-title-en',
+      'key-date-source-url', 'key-date-source-name', 'key-date-note-zh', 'key-date-note-en']) $(id).value = '';
+    $('key-date-category').value = 'other';
+    $('key-date-importance').value = '2';
+    $('key-date-status-choice').value = 'confirmed';
+    keyDates.editing = null;
+  }
+  function fillKeyMonth() {
+    const month = $('key-month').value;
+    const note = (keyDates.monthNotes || {})[month] || {};
+    $('key-month-zh').value = note.zh || '';
+    $('key-month-en').value = note.en || '';
+  }
+  function startKeyDateEdit(row) {
+    resetKeyDateForm();
+    keyDates.editing = {id: row.id, origin: row.origin};
+    $('key-date-date').value = row.date;
+    $('key-date-time').value = row.time || '';
+    $('key-date-category').value = row.category;
+    $('key-date-importance').value = String(row.importance);
+    $('key-date-status-choice').value = row.status === 'tentative' ? 'tentative' : 'confirmed';
+    $('key-date-tickers').value = (row.tickers || []).join(', ');
+    $('key-date-title-zh').value = row.title_zh || '';
+    $('key-date-title-en').value = row.title_en || '';
+    $('key-date-source-url').value = row.source_url || '';
+    $('key-date-source-name').value = row.source_name || '';
+    $('key-date-note-zh').value = row.note_zh || '';
+    $('key-date-note-en').value = row.note_en || '';
+    keyDates.formStatus = '';
+    renderKeyDates();
+    $('key-date-form').scrollIntoView({behavior: 'smooth', block: 'start'});
+  }
+  async function loadKeyDates() {
+    if (!hasAdminSession()) return;
+    const generation = adminGeneration;
+    const sequence = ++keyDatesSequence;
+    const state = keyDates;
+    state.status = 'loading';
+    renderKeyDates();
+    try {
+      const result = keyDatesResponse(await api('/api/admin/key-dates', {admin: true}));
+      if (generation !== adminGeneration || sequence !== keyDatesSequence || state !== keyDates) return;
+      Object.assign(state, result, {status: 'loaded'});
+      if (!$('key-month').value) {
+        $('key-month').value = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York', year: 'numeric', month: '2-digit'}).format(new Date());
+      }
+      fillKeyMonth();
+    } catch (error) {
+      if (error.stale || generation !== adminGeneration || sequence !== keyDatesSequence || state !== keyDates) return;
+      state.status = 'unavailable';
+    }
+    renderKeyDates();
+  }
+  async function saveKeyDateChange(change, target) {
+    const state = keyDates;
+    if (!hasAdminSession() || state.busy || state.revision === null) return false;
+    const generation = adminGeneration;
+    state.busy = true;
+    state[target + 'Status'] = 'keyDatesSaving'; state[target + 'Error'] = false;
+    renderKeyDates();
+    let saved = false;
+    try {
+      const result = keyDatesResponse(await api('/api/admin/key-dates', {method: 'POST', admin: true,
+        body: {revision: state.revision, change}}));
+      if (generation !== adminGeneration || state !== keyDates) return false;
+      Object.assign(state, result, {status: 'loaded'});
+      state[target + 'Status'] = 'keyDatesSaved';
+      saved = true;
+    } catch (error) {
+      if (error.stale || generation !== adminGeneration || state !== keyDates) return false;
+      state[target + 'Status'] = error.status === 409 ? 'keyDatesConflict' : error.status === 400 ? 'keyDatesInvalid' : 'keyDatesUnavailable';
+      state[target + 'Error'] = true;
+      if (error.status === 409) { state.busy = false; await loadKeyDates(); }
+    } finally {
+      if (generation === adminGeneration && state === keyDates) { state.busy = false; renderKeyDates(); }
+    }
+    return saved;
+  }
+  async function submitKeyDate() {
+    const editing = keyDates.editing;
+    const importance = Number($('key-date-importance').value);
+    let change;
+    if (editing && editing.origin !== 'manual') {
+      change = {action: 'annotate', id: editing.id, annotation: {importance,
+        note_zh: $('key-date-note-zh').value, note_en: $('key-date-note-en').value}};
+    } else {
+      const event = {date: $('key-date-date').value, time: $('key-date-time').value || null,
+        category: $('key-date-category').value, importance, status: $('key-date-status-choice').value,
+        tickers: $('key-date-tickers').value.toUpperCase().split(/[\s,，;；]+/).filter(Boolean),
+        title_zh: $('key-date-title-zh').value, title_en: $('key-date-title-en').value,
+        source_url: $('key-date-source-url').value.trim(), source_name: $('key-date-source-name').value,
+        note_zh: $('key-date-note-zh').value, note_en: $('key-date-note-en').value};
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(event.date) || !(event.title_zh.trim() || event.title_en.trim()) ||
+        !/^https:\/\/\S+$/.test(event.source_url)) {
+        keyDates.formStatus = 'keyDatesInvalid'; keyDates.formError = true; renderKeyDates(); return;
+      }
+      change = editing ? {action: 'update', id: editing.id, event} : {action: 'add', event};
+    }
+    if (await saveKeyDateChange(change, 'form')) { resetKeyDateForm(); renderKeyDates(); }
+  }
+  async function deleteKeyDate(row) {
+    if (row.origin !== 'manual' || !window.confirm(t('keyDatesDeleteConfirm'))) return;
+    if (await saveKeyDateChange({action: 'delete', id: row.id}, 'form') && keyDates.editing?.id === row.id) {
+      resetKeyDateForm(); renderKeyDates();
+    }
+  }
   function isCurrentAdminRefresh(generation, sequence) {
     return generation === adminGeneration && sequence === adminRefreshSequence;
   }
@@ -2263,6 +2549,7 @@
     const subscribers = loadAdminSubscribers(generation);
     loadDeliveryReport();
     loadMoomooSettings();
+    loadKeyDates();
     await Promise.all([status, subscribers]);
   }
   async function pollPreview(attempt = 0) {
@@ -2369,6 +2656,17 @@
       saveMoomooSettings();
     });
     $('moomoo-refresh-button').addEventListener('click', () => loadMoomooSettings({replaceDraft: true}));
+    $('key-date-form').addEventListener('submit', event => { event.preventDefault(); submitKeyDate(); });
+    $('key-date-cancel-button').addEventListener('click', () => {
+      resetKeyDateForm(); keyDates.formStatus = ''; renderKeyDates();
+    });
+    $('key-month').addEventListener('change', () => { fillKeyMonth(); keyDates.monthStatus = ''; renderKeyDates(); });
+    $('key-month-form').addEventListener('submit', event => {
+      event.preventDefault();
+      const month = $('key-month').value;
+      if (!/^\d{4}-\d{2}$/.test(month)) return;
+      saveKeyDateChange({action: 'month_note', month, note: {zh: $('key-month-zh').value, en: $('key-month-en').value}}, 'month');
+    });
     $('login-form').addEventListener('submit', async event => {
       event.preventDefault();
       if (emailLogin.requestBusy || emailLogin.verifyBusy || recoveryLoginBusy || logoutBusy || adminSessionRestoring) return;

@@ -73,6 +73,45 @@
           </form>
         </div>
       </section>
+      <section id="key-dates-panel" class="edition-card key-dates-card" aria-labelledby="key-dates-title">
+        <p class="eyebrow" data-i18n="keyDatesEyebrow">KEY DATES</p>
+        <h2 id="key-dates-title" data-i18n="keyDatesTitle">Key dates calendar</h2>
+        <p class="muted" data-i18n="keyDatesCopy">Official dates (Fed, BLS, BEA, SEC) load automatically. Add events the schedules do not cover, rank any event by whether it can move the whole market, and write this month's notes. Notes are shown as editorial views. Saving sends no email.</p>
+        <p class="small muted"><span data-i18n="keyDatesPublicLink">Public calendar file:</span> <a class="text-link" href="/api/calendar.json" target="_blank" rel="noopener">/api/calendar.json</a></p>
+        <p id="key-dates-status" class="form-status" role="status" aria-live="polite"></p>
+        <div class="table-scroll key-dates-table-scroll" role="region" tabindex="0" aria-label="Upcoming key dates" data-i18n-aria-label="keyDatesTableLabel">
+          <table class="subscriber-table key-dates-table"><thead><tr><th scope="col" data-i18n="keyDatesDate">Date</th><th scope="col" data-i18n="keyDatesEvent">Event</th><th scope="col" data-i18n="keyDatesImportance">Importance</th><th scope="col" data-i18n="keyDatesOrigin">Origin</th><th scope="col" data-i18n="adminActionColumn">Manage</th></tr></thead><tbody id="key-dates-body"></tbody></table>
+        </div>
+        <form id="key-date-form" class="subscriber-add-form key-date-form" novalidate>
+          <h3 id="key-date-form-title" data-i18n="keyDatesAddTitle">Add an event</h3>
+          <div class="key-date-grid">
+            <div><label for="key-date-date" data-i18n="keyDatesDate">Date</label><input id="key-date-date" type="date" required></div>
+            <div><label for="key-date-time" data-i18n="keyDatesTime">Time (New York, optional)</label><input id="key-date-time" type="time"></div>
+            <div><label for="key-date-category" data-i18n="keyDatesCategory">Category</label><select id="key-date-category"></select></div>
+            <div><label for="key-date-importance" data-i18n="keyDatesImportance">Importance</label><select id="key-date-importance"><option value="1" data-i18n="keyDatesImportance1">1 · Can move the whole market</option><option value="2" data-i18n="keyDatesImportance2">2 · Secondary</option><option value="3" data-i18n="keyDatesImportance3">3 · Usually ignorable</option></select></div>
+            <div><label for="key-date-status-choice" data-i18n="keyDatesStatusLabel">Status</label><select id="key-date-status-choice"><option value="confirmed" data-i18n="keyDatesConfirmed">Confirmed</option><option value="tentative" data-i18n="keyDatesTentative">Tentative</option></select></div>
+            <div><label for="key-date-tickers" data-i18n="keyDatesTickers">Tickers (optional)</label><input id="key-date-tickers" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="NVDA, AVGO"></div>
+          </div>
+          <label for="key-date-title-zh" data-i18n="keyDatesTitleZh">Chinese title</label><input id="key-date-title-zh" type="text" maxlength="200" autocomplete="off">
+          <label for="key-date-title-en" data-i18n="keyDatesTitleEn">English title</label><input id="key-date-title-en" type="text" maxlength="200" autocomplete="off">
+          <label for="key-date-source-url" data-i18n="keyDatesSourceUrl">Source link (https, required)</label><input id="key-date-source-url" type="url" maxlength="500" autocomplete="off" spellcheck="false" placeholder="https://">
+          <label for="key-date-source-name" data-i18n="keyDatesSourceName">Source name (optional)</label><input id="key-date-source-name" type="text" maxlength="120" autocomplete="off">
+          <label for="key-date-note-zh" data-i18n="keyDatesNoteZh">This month's take, Chinese (editorial, optional)</label><textarea id="key-date-note-zh" rows="2" maxlength="600"></textarea>
+          <label for="key-date-note-en" data-i18n="keyDatesNoteEn">This month's take, English (editorial, optional)</label><textarea id="key-date-note-en" rows="2" maxlength="600"></textarea>
+          <p class="small muted" data-i18n="keyDatesFormHelp">Official events accept only importance and notes. A note appears only in the edition whose language it is written in.</p>
+          <div class="source-settings-actions"><button id="key-date-save-button" class="button primary" type="submit" data-i18n="keyDatesAdd" disabled>Add event</button><button id="key-date-cancel-button" class="button secondary" type="button" data-i18n="keyDatesCancel" hidden>Cancel editing</button></div>
+          <p id="key-date-form-status" class="form-status" role="status" aria-live="polite"></p>
+        </form>
+        <form id="key-month-form" class="subscriber-add-form key-month-form" novalidate>
+          <h3 data-i18n="keyMonthTitle">Editor's note for the month</h3>
+          <p class="small muted" data-i18n="keyMonthHelp">Shown at the top of the full month view on the first trading day, labelled as an editorial view.</p>
+          <label for="key-month" data-i18n="keyMonthLabel">Month</label><input id="key-month" type="month">
+          <label for="key-month-zh" data-i18n="keyMonthZh">Chinese note</label><textarea id="key-month-zh" rows="4" maxlength="2000"></textarea>
+          <label for="key-month-en" data-i18n="keyMonthEn">English note</label><textarea id="key-month-en" rows="4" maxlength="2000"></textarea>
+          <div class="source-settings-actions"><button id="key-month-save-button" class="button primary" type="submit" data-i18n="keyMonthSave" disabled>Save note</button></div>
+          <p id="key-month-status" class="form-status" role="status" aria-live="polite"></p>
+        </form>
+      </section>
       <div class="admin-grid">
         <section class="edition-card subscriber-card">
           <div class="section-top"><p class="eyebrow" data-i18n="adminSubscribersEyebrow">SUBSCRIBERS</p><span id="subscriber-count" class="quiet"></span></div>

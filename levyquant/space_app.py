@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 from . import daily
 from . import archive
 from . import coverage_research
+from . import key_dates
 from . import ses_api, subscription_mail
 from .admin_auth import SESSION_TTL as ADMIN_SESSION_TTL, AdminAuthService
 from .delivery_reports import read_run_reports, summarize_edition
@@ -40,6 +41,9 @@ from .state_store import GitHubStateStore, LocalStateStore, StateConflict, State
 from .subscriptions import SubscriptionError, SubscriptionManagementError, validate_email, validate_public_base_url
 
 ROOT = Path(__file__).resolve().parent.parent
+PUBLIC_CALENDAR_PATH = "/api/calendar.json"
+KEY_DATES_OFFICIAL_SECONDS = 6 * 3600
+KEY_DATES_PUBLIC_SECONDS = 300
 REPOSITORY = "Rexmiao/levyquant-digest"
 MAX_BODY_BYTES = 4096
 MAX_SUBSCRIBER_BODY_BYTES = 32 * 1024
@@ -362,6 +366,14 @@ class SpaceApplication:
         self._archive_dates = None
         self._archive_dates_at = 0.0
         self._archive_bodies = OrderedDict()
+        # Key dates: official sources cached for hours, the public document for minutes.
+        self._key_dates_fetch = None  # tests inject an offline fetch
+        self._key_dates_lock = threading.Lock()
+        self._key_dates_official = None
+        self._key_dates_official_at = 0.0
+        self._calendar_cache = None
+        self._calendar_cache_at = 0.0
+        self._calendar_limiter = _PublicRateLimiter(global_limit=120, client_limit=30)
 
     def _repository_valid(self) -> bool:
         return self.environment.get("GITHUB_REPOSITORY", REPOSITORY) == REPOSITORY
@@ -530,6 +542,75 @@ class SpaceApplication:
 
     def _moomoo_settings(self) -> dict:
         return read_moomoo_settings(self._new_store(), self._moomoo_defaults())
+
+    # --- Key dates -------------------------------------------------------------
+
+    def _key_dates_settings(self) -> dict:
+        config = daily.read_json(ROOT / "config/cloud.json")
+        return key_dates.read_settings(ROOT / config.get("key_dates_manifest", "config/key-dates.json"))
+
+    def _official_key_dates(self) -> tuple[list, list]:
+        with self._key_dates_lock:
+            if self._key_dates_official is not None and time.monotonic() - self._key_dates_official_at < KEY_DATES_OFFICIAL_SECONDS:
+                return deepcopy(self._key_dates_official)
+        settings = self._key_dates_settings()
+        try:
+            coverage = coverage_research.read_settings(ROOT / "config/coverage-research.json")
+            tickers = [{"ticker": row["ticker"], "cik": row["cik"]} for row in coverage["tickers"] if row.get("cik")]
+        except Exception:  # noqa: BLE001 - SEC deadlines are optional
+            tickers = []
+        result = key_dates.collect_official(settings, now=datetime.now(timezone.utc), sec_tickers=tickers,
+                                            fetch=self._key_dates_fetch)
+        with self._key_dates_lock:
+            self._key_dates_official, self._key_dates_official_at = deepcopy(result), time.monotonic()
+        return result
+
+    def _key_dates_context(self, *, past_days=key_dates.WINDOW_PAST_DAYS, future_days=key_dates.WINDOW_FUTURE_DAYS):
+        settings = self._key_dates_settings()
+        official, gaps = self._official_key_dates()
+        try:
+            store = self._new_store()
+            manual, derived = key_dates.read_manual(store), key_dates.read_derived(store)
+        except Exception:  # noqa: BLE001 - official dates stay available without the state
+            manual, derived = None, []
+        today = datetime.now(ZoneInfo("America/New_York")).date()
+        events = key_dates.merge(official, manual or key_dates._empty_manual(), derived=derived, today=today,
+                                 past_days=past_days, future_days=future_days)
+        if manual is None:
+            gaps = [*gaps, "manual events"]
+        return settings, events, manual, gaps
+
+    def public_calendar(self) -> dict:
+        with self._key_dates_lock:
+            if self._calendar_cache is not None and time.monotonic() - self._calendar_cache_at < KEY_DATES_PUBLIC_SECONDS:
+                return deepcopy(self._calendar_cache)
+        settings, events, manual, gaps = self._key_dates_context()
+        document = key_dates.public_document(events, settings, manual or key_dates._empty_manual(),
+                                             now=datetime.now(timezone.utc), gaps=gaps)
+        with self._key_dates_lock:
+            self._calendar_cache, self._calendar_cache_at = deepcopy(document), time.monotonic()
+        return document
+
+    def _admin_key_dates(self) -> dict:
+        settings, events, manual, gaps = self._key_dates_context(past_days=7, future_days=180)
+        if manual is None:
+            raise AppError(503, "state_unavailable")
+        return {"revision": manual["revision"], "events": events, "month_notes": manual["month_notes"],
+                "categories": list(key_dates.CATEGORIES), "default_importance": key_dates.DEFAULT_IMPORTANCE,
+                "gaps": gaps}
+
+    def _save_key_dates(self, body: dict) -> dict:
+        _body_fields(body, {"revision", "change"})
+        try:
+            key_dates.write_manual(self._new_store(), body.get("change"), body.get("revision"))
+        except key_dates.KeyDatesError as error:
+            raise AppError(400, "source_url_required" if error.code == "source_url_required" else
+                           "key_date_not_found" if error.code == "not_found" else "invalid_key_date") from None
+        except StateConflict:
+            raise AppError(409, "key_dates_conflict") from None
+        with self._key_dates_lock:
+            self._calendar_cache = None
+        return self._admin_key_dates()
 
     def _new_admin_auth_service(self):
         environment = self._remote_environment()
@@ -911,6 +992,13 @@ class SpaceApplication:
             self._public_limiter.check(client_id)
         if method == "GET" and path == "/api/public/preview":
             return 200, self.public_preview()
+        if method in ("GET", "HEAD") and path == PUBLIC_CALENDAR_PATH:
+            self._calendar_limiter.check(client_id)
+            return 200, self.public_calendar()
+        if method == "GET" and path == "/api/admin/key-dates":
+            return 200, self._admin_key_dates()
+        if method == "POST" and path == "/api/admin/key-dates":
+            return 200, self._save_key_dates(body)
         if ((method == "GET" and path == "/api/archive")
                 or (method == "POST" and path in ("/api/archive/search", "/api/archive/edition"))):
             self._archive_limiter.check(client_id)
@@ -1130,12 +1218,17 @@ class SpaceRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
-    def _respond(self, status: int, payload, content_type="application/json; charset=utf-8"):
+    def _respond(self, status: int, payload, content_type="application/json; charset=utf-8", *, public_data=False):
         encoded = payload if isinstance(payload, bytes) else json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(encoded)))
-        self.send_header("Cache-Control", "no-store")
+        if public_data:
+            # Public, credential-free data other Lévy Quant pages read cross-origin.
+            self.send_header("Cache-Control", "public, max-age=300")
+            self.send_header("Access-Control-Allow-Origin", "*")
+        else:
+            self.send_header("Cache-Control", "no-store")
         cookie = getattr(self, "_response_cookie", None)
         if cookie:
             self.send_header("Set-Cookie", cookie)
@@ -1324,7 +1417,7 @@ class SpaceRequestHandler(BaseHTTPRequestHandler):
                     response = self._set_session_cookie(response)
                 if self.command == "POST" and path == "/api/admin/logout" and status == 200:
                     self._clear_session_cookie()
-                self._respond(status, response)
+                self._respond(status, response, public_data=path == PUBLIC_CALENDAR_PATH and status == 200)
                 return
             if self.command != "GET":
                 raise AppError(405, "method_not_allowed")

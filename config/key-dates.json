@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "purpose": "Official U.S. release dates the code cannot fetch (BLS blocks automated readers), curated from the official BLS schedule pages, plus the fixed editorial 'why it matters' line per category. FOMC (Federal Reserve page), GDP and personal income/PCE (BEA JSON) and SEC deadlines are read automatically.",
+  "bls_verified_on": "2026-11-30",
+  "bls": [
+    {
+      "category": "nfp",
+      "title_en": "Employment Situation (nonfarm payrolls)",
+      "title_zh": "就业报告（非农就业）",
+      "source_name": "U.S. Bureau of Labor Statistics",
+      "source_url": "https://www.bls.gov/schedule/news_release/empsit.htm",
+      "time": "08:30",
+      "releases": [
+        ["2026-11", "2026-12-04"], ["2026-12", "2027-01-08"], ["2027-01", "2027-02-05"], ["2027-02", "2027-03-05"],
+        ["2027-03", "2027-04-02"], ["2027-04", "2027-05-07"], ["2027-05", "2027-06-04"], ["2027-06", "2027-07-02"],
+        ["2027-07", "2027-08-06"], ["2027-08", "2027-09-03"], ["2027-09", "2027-10-08"], ["2027-10", "2027-11-05"],
+        ["2027-11", "2027-12-03"]
+      ]
+    },
+    {
+      "category": "cpi",
+      "title_en": "Consumer Price Index (CPI)",
+      "title_zh": "消费者价格指数（CPI）",
+      "source_name": "U.S. Bureau of Labor Statistics",
+      "source_url": "https://www.bls.gov/schedule/news_release/cpi.htm",
+      "time": "08:30",
+      "releases": [
+        ["2026-11", "2026-12-10"], ["2026-12", "2027-01-13"], ["2027-01", "2027-02-11"], ["2027-02", "2027-03-10"],
+        ["2027-03", "2027-04-13"], ["2027-04", "2027-05-12"], ["2027-05", "2027-06-10"], ["2027-06", "2027-07-14"],
+        ["2027-07", "2027-08-11"], ["2027-08", "2027-09-14"], ["2027-09", "2027-10-14"], ["2027-10", "2027-11-10"],
+        ["2027-11", "2027-12-10"]
+      ]
+    },
+    {
+      "category": "ppi",
+      "title_en": "Producer Price Index (PPI)",
+      "title_zh": "生产者价格指数（PPI）",
+      "source_name": "U.S. Bureau of Labor Statistics",
+      "source_url": "https://www.bls.gov/schedule/news_release/ppi.htm",
+      "time": "08:30",
+      "releases": [
+        ["2026-11", "2026-12-15"], ["2026-12", "2027-01-14"], ["2027-01", "2027-02-12"], ["2027-02", "2027-03-12"],
+        ["2027-03", "2027-04-14"], ["2027-04", "2027-05-13"], ["2027-05", "2027-06-11"], ["2027-06", "2027-07-15"],
+        ["2027-07", "2027-08-10"], ["2027-08", "2027-09-10"], ["2027-09", "2027-10-15"], ["2027-10", "2027-11-12"],
+        ["2027-11", "2027-12-15"]
+      ]
+    },
+    {
+      "category": "jolts",
+      "title_en": "Job Openings and Labor Turnover (JOLTS)",
+      "title_zh": "职位空缺与劳动力流动（JOLTS）",
+      "source_name": "U.S. Bureau of Labor Statistics",
+      "source_url": "https://www.bls.gov/schedule/news_release/jolts.htm",
+      "time": "10:00",
+      "releases": [
+        ["2026-10", "2026-12-01"], ["2026-11", "2027-01-05"], ["2026-12", "2027-02-02"], ["2027-01", "2027-03-09"],
+        ["2027-02", "2027-03-30"], ["2027-03", "2027-05-04"], ["2027-04", "2027-06-02"], ["2027-05", "2027-06-29"],
+        ["2027-06", "2027-08-03"], ["2027-07", "2027-08-31"], ["2027-08", "2027-10-05"], ["2027-09", "2027-11-02"],
+        ["2027-10", "2027-12-01"]
+      ]
+    }
+  ],
+  "editorial": {
+    "fomc": {
+      "why_en": "Sets the policy rate. The statement, the projections when published (the dot plot) and the press conference move rate expectations.",
+      "why_zh": "决定政策利率。声明、公布时的经济预测（点阵图）和记者会都会改变市场对利率路径的预期。"
+    },
+    "cpi": {
+      "why_en": "The main monthly inflation reading; core CPI feeds directly into rate expectations.",
+      "why_zh": "最主要的月度通胀数据，核心 CPI 直接影响利率预期。"
+    },
+    "nfp": {
+      "why_en": "Payrolls, unemployment and wages: the main read on labor-market strength.",
+      "why_zh": "非农就业、失业率和工资，是判断劳动力市场强弱的主要数据。"
+    },
+    "pce": {
+      "why_en": "Includes the PCE price index, the inflation measure the Fed targets.",
+      "why_zh": "包含 PCE 价格指数，即美联储通胀目标所用的指标。"
+    },
+    "gdp": {
+      "why_en": "Quarterly growth estimate; later estimates revise earlier ones.",
+      "why_zh": "季度经济增长估计，后续估计会修正前值。"
+    },
+    "ppi": {
+      "why_en": "Producer prices; usually moves markets only on a large surprise.",
+      "why_zh": "生产者价格，通常只有大幅偏离时才影响市场。"
+    },
+    "jolts": {
+      "why_en": "Job openings and quits; a slower-moving labor indicator.",
+      "why_zh": "职位空缺和离职，是变化较慢的就业指标。"
+    },
+    "sec_filing": {
+      "why_en": "Statutory filing deadline. A late filing (Form 12b-25) is itself material news.",
+      "why_zh": "法定提交截止日。逾期提交（12b-25 表格）本身就是重大消息。"
+    },
+    "earnings": {
+      "why_en": "Company results and guidance.",
+      "why_zh": "公司业绩与指引。"
+    },
+    "funding": {
+      "why_en": "Federal funding deadline; a shutdown can delay official data releases.",
+      "why_zh": "联邦拨款到期；政府停摆会推迟官方数据发布。"
+    },
+    "lockup": {
+      "why_en": "Lock-up expiry; mainly affects the single stock.",
+      "why_zh": "限售股解禁，主要影响个股。"
+    },
+    "other": {
+      "why_en": "",
+      "why_zh": ""
+    }
+  }
+}

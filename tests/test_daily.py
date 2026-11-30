@@ -503,6 +503,33 @@ class InputAndPipelineTests(unittest.TestCase):
         with self.assertRaises(daily.EditorError):
             daily.run(self.config, "preview", self.environment, self.root / "outputs-failed")
 
+    def test_key_dates_block_is_optional_and_never_blocks_the_edition(self):
+        from levyquant import key_dates
+        event = {"id": "nfp-2026-11-27", "date": "2026-11-27", "time": "08:30", "category": "nfp", "importance": 1,
+                 "title_en": "Employment Situation", "title_zh": "就业报告", "tickers": [], "period": "2026-10",
+                 "status": "confirmed", "origin": "official", "source_name": "BLS",
+                 "source_url": "https://www.bls.gov/schedule/news_release/empsit.htm", "note_en": "", "note_zh": ""}
+        (self.root / "config").mkdir(exist_ok=True)
+        (self.root / "config/key-dates.json").write_bytes(
+            (Path(__file__).resolve().parent.parent / "config/key-dates.json").read_bytes())
+        collect = patch.object(key_dates, "collect_official", return_value=([event], [])).start()
+        patch.object(key_dates, "kalshi_ladder", return_value=None).start()
+        config = {**self.config, "key_dates": True, "key_dates_full_in_preview": True}
+        daily.run(config, "preview", self.environment, self.root / "outputs")
+        text = TestStore(self.root / "outputs/preview-state").load(PATH)["text"]
+        self.assertIn("KEY DATES · NEXT 30 DAYS", text)
+        self.assertIn("Employment Situation", text)
+        daily.run({**config, "key_dates_full_in_preview": False}, "preview", self.environment, self.root / "outputs-line")
+        self.assertIn("Next key date: Fri, Nov 27 · 08:30 ET · Employment Situation (in 2 days)",
+                      TestStore(self.root / "outputs-line/preview-state").load(PATH)["text"])
+        collect.side_effect = RuntimeError("offline")
+        daily.run(config, "preview", self.environment, self.root / "outputs-failed")
+        self.assertNotIn("KEY DATES", TestStore(self.root / "outputs-failed/preview-state").load(PATH)["text"])
+        daily.run(self.config, "preview", self.environment, self.root / "outputs-off")
+        self.assertEqual(collect.call_count, 3)  # off unless configured
+        with self.assertRaises(daily.ConfigurationError):
+            daily.validate_config({**self.config, "key_dates": "yes"})
+
     def test_prediction_market_block_is_optional_and_never_blocks_the_edition(self):
         snapshot = {"as_of": "2026-11-25T11:45:00+00:00", "meetings": [{
             "meeting_date": "2026-12-09", "kalshi_url": "https://kalshi.com/markets/kxfeddecision", "polymarket_url": "",

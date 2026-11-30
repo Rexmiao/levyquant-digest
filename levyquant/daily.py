@@ -14,6 +14,7 @@ import sys
 from zoneinfo import ZoneInfo
 
 from . import coverage_research
+from . import key_dates
 from . import editor as editor_module
 from .editor import EditorError, editor_to_digest, generate_editor, merge_editors, translate_digest
 from .delivery_reports import COUNT_FIELDS, ERROR_TYPES, RESULT_CODES, SUMMARY_FIELDS, record_run_report, summarize_edition
@@ -168,6 +169,9 @@ def validate_config(config: dict) -> None:
         raise ConfigurationError("The prediction-market setting must be a boolean")
     if type(config.get("coverage_research", False)) is not bool:
         raise ConfigurationError("The coverage-research setting must be a boolean")
+    for name in ("key_dates", "key_dates_full_in_preview"):
+        if type(config.get(name, False)) is not bool:
+            raise ConfigurationError("The key-dates settings must be booleans")
     validate_announcements(config.get("announcements", []))
     if config.get("model") != FREE_MODEL:
         raise ConfigurationError("Model is not the reviewed free-tier candidate; no alternate model will be used")
@@ -668,6 +672,55 @@ def _coverage_snapshot(config: dict, mode: str, environment: dict, now: datetime
                 "research": {"items": [], "catalogs": []}, "gaps": ["research column settings"]}
 
 
+def _key_dates_store(mode: str, environment: dict, store):
+    """Manual key dates live in the shared encrypted state; local previews read it when configured."""
+    if mode == "send":
+        return store
+    fields = ("GITHUB_REPOSITORY", "GITHUB_TOKEN", "STATE_ENCRYPTION_KEY")
+    if all(environment.get(name) for name in fields):
+        return GitHubStateStore(environment["GITHUB_REPOSITORY"], environment["GITHUB_TOKEN"],
+                                encryption_key=environment["STATE_ENCRYPTION_KEY"])
+    return store
+
+
+def _key_dates_block(config: dict, mode: str, environment: dict, store, now: datetime, research) -> dict | None:
+    try:
+        settings = key_dates.read_settings(ROOT / config.get("key_dates_manifest", "config/key-dates.json"))
+        try:
+            coverage = coverage_research.read_settings(
+                ROOT / config.get("coverage_research_manifest", "config/coverage-research.json"))
+            tickers = [{"ticker": row["ticker"], "cik": row["cik"]} for row in coverage["tickers"] if row.get("cik")]
+        except Exception:  # noqa: BLE001 - SEC deadlines are optional
+            tickers = []
+        official, _gaps = key_dates.collect_official(settings, now=now, timeout=config["fetch_timeout_seconds"],
+                                                     sec_tickers=tickers)
+        today = now.astimezone(ZoneInfo(config["timezone"])).date()
+        state = _key_dates_store(mode, environment, store)
+        manual = key_dates.read_manual(state)
+        found = key_dates.earnings_events((research or {}).get("calendar") if isinstance(research, dict) else [],
+                                          today=today)
+        derived = {row["id"]: row for row in key_dates.read_derived(state) if row["date"] >= today.isoformat()}
+        derived.update({row["id"]: row for row in found})
+        if mode == "send" and found:
+            try:
+                key_dates.save_derived(store, list(derived.values()), now=now)
+            except Exception:  # noqa: BLE001 - the public calendar keeps the previous snapshot
+                pass
+        events = key_dates.merge(official, manual, derived=list(derived.values()), today=today)
+        full = key_dates.is_full_view_day(today) or (mode != "send" and config.get("key_dates_full_in_preview") is True)
+        quotes = {}
+        if full:
+            last = (today + timedelta(days=key_dates.BRIEFING_DAYS)).isoformat()
+            for row in events:
+                if today.isoformat() <= row["date"] <= last and row["category"] in ("cpi", "nfp", "pce"):
+                    quote = key_dates.kalshi_ladder(row)
+                    if quote:
+                        quotes[row["id"]] = quote
+        return key_dates.briefing_block(events, settings, manual, today=today, full=full, quotes=quotes)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_settings=None) -> dict:
     # Several editor and translation requests run back to back; spacing them
     # keeps one edition under the free tier's per-minute request cap.
@@ -842,6 +895,12 @@ def _run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_set
             # Private preview by default; sends need COVERAGE_RESEARCH_SEND=true.
             # Deterministic data only, and a failure never stops the edition.
             digest["coverage_research"] = _coverage_snapshot(config, mode, environment, now, collected)
+        if config.get("key_dates") is True:
+            # Official dates, operator notes and venue quotes; never model text,
+            # and a failure leaves the block out rather than stopping the edition.
+            block = _key_dates_block(config, mode, environment, store, now, digest.get("coverage_research"))
+            if block:
+                digest["key_dates"] = block
         if config.get("include_chinese_translation"):
             chinese = translate_digest(digest, api_key=environment["GEMINI_API_KEY"],
                                        model=config["model"], max_output_tokens=config["max_output_tokens"],

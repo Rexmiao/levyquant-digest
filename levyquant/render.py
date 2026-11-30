@@ -6,6 +6,8 @@ can supply links; the renderer never turns model-supplied markup into HTML.
 
 from __future__ import annotations
 
+import re
+
 from datetime import datetime
 from html import escape
 from urllib.parse import urlsplit
@@ -192,6 +194,132 @@ _ANNOUNCEMENT_LABELS = {
     "en": {"heading": "NEW AT LÉVY QUANT", "scheduled": "Preview only: scheduled for the {date} edition."},
     "zh-CN": {"heading": "Lévy Quant 新上线", "scheduled": "仅预览可见：计划在 {date} 那一期刊出。"},
 }
+
+
+_KEY_DATE_LABELS = {
+    "en": {
+        "heading": "KEY DATES · NEXT 30 DAYS", "next": "Next key date",
+        "tiers": {1: "Can move the whole market", 2: "Secondary, could surprise", 3: "Usually ignorable"},
+        "why": "Why it matters (editorial)", "this_month": "This month (editorial)", "editor": "Editor's view",
+        "tentative": "tentative", "today": "today", "tomorrow": "tomorrow", "in_days": "in {days} days",
+        "note": ("Dates come from official schedules (Federal Reserve, BLS, BEA, SEC filing rules) and company "
+                 "announcements; tentative dates are estimates. Market quotes are traders' prices on Kalshi. "
+                 "Rankings, “why it matters” and notes are Lévy Quant editorial views, not investment advice."),
+    },
+    "zh-CN": {
+        "heading": "关键日期 · 未来 30 天", "next": "下一个关键日期",
+        "tiers": {1: "可能改变大盘方向", 2: "次一级，但可能出意外", 3: "基本可以不看"},
+        "why": "为什么重要（编辑观点）", "this_month": "本月看点（编辑观点）", "editor": "编辑总评",
+        "tentative": "待定", "today": "今天", "tomorrow": "明天", "in_days": "还有 {days} 天",
+        "note": ("日期来自官方日程（美联储、BLS、BEA、SEC 提交规则）和公司公告；待定日期为估算。市场报价是 Kalshi "
+                 "上交易者的价格。排序、“为什么重要”和看点都是 Lévy Quant 的编辑观点，不构成投资建议。"),
+    },
+}
+_WEEKDAYS_EN = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+_WEEKDAYS_ZH = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+
+
+def _key_date_label(day: str, time: object, language: str) -> str:
+    try:
+        moment = datetime.strptime(day, "%Y-%m-%d")
+    except (TypeError, ValueError):
+        return ""
+    clock = time if isinstance(time, str) and len(time) == 5 else ""
+    if language == "zh-CN":
+        return f"{moment.month}月{moment.day}日（{_WEEKDAYS_ZH[moment.weekday()]}）" + (f" {clock}" if clock else "")
+    return (f"{_WEEKDAYS_EN[moment.weekday()]}, {_MONTH_ABBR[moment.month - 1]} {moment.day}"
+            + (f" · {clock} ET" if clock else ""))
+
+
+def _render_key_dates(block: dict, language: str) -> tuple[list[str], list[str]]:
+    """Deterministic key-dates block: official dates, venue quotes, labelled editorial text."""
+    labels = _KEY_DATE_LABELS[language]
+    suffix = "zh" if language == "zh-CN" else "en"
+    rows = [row for row in _records(block.get("events")) if row.get("importance") in (1, 2, 3)]
+    if not rows:
+        return [], []
+    link_style = "color:#1a73e8;text-decoration:underline;"
+
+    def title_of(row):
+        return _text(row.get(f"title_{suffix}")) or _text(row.get("title_en"))
+
+    if block.get("mode") == "next":
+        row = rows[0]
+        try:
+            days = (datetime.strptime(row["date"], "%Y-%m-%d") - datetime.strptime(block.get("today"), "%Y-%m-%d")).days
+        except (TypeError, ValueError, KeyError):
+            return [], []
+        when = labels["today"] if days == 0 else labels["tomorrow"] if days == 1 else labels["in_days"].format(days=days)
+        line = f'{labels["next"]}: {_key_date_label(row["date"], row.get("time"), language)} · {title_of(row)} ({when})'
+        url = _safe_url(row.get("source_url"))
+        tail = (f' <a href="{escape(url, quote=True)}" target="_blank" rel="noopener noreferrer" style="{link_style}">↗</a>'
+                if url else "")
+        return ([f'<tr data-digest-block="key-dates-next"><td style="padding:8px 12px;background-color:#fbf6ea;'
+                 f'border-left:3px solid #b07a12;font-size:13px;line-height:1.5;">{_html(line)}{tail}</td></tr>'],
+                [line, ""])
+
+    html_parts = ['<tr data-digest-block="key-dates"><td style="padding:25px 0 8px;border-bottom:1px solid #dadce0;">'
+                  '<h2 style="margin:0;font-size:16px;line-height:1.4;font-weight:700;letter-spacing:0.25px;">'
+                  f'{_html(labels["heading"])}</h2></td></tr><tr><td style="padding:4px 0 0;">']
+    text_parts = [labels["heading"], "-" * 36]
+    note = _text((block.get("note") or {}).get(suffix)) if isinstance(block.get("note"), dict) else ""
+    if note:
+        html_parts.append('<p style="margin:10px 0;padding:10px 12px;background-color:#fbf6ea;font-size:14px;line-height:1.6;">'
+                          f'<strong>{_html(labels["editor"])}:</strong> {_html(note)}</p>')
+        text_parts.extend([f'{labels["editor"]}: {note}', ""])
+    for tier in (1, 2, 3):
+        tier_rows = [row for row in rows if row.get("importance") == tier]
+        if not tier_rows:
+            continue
+        heading = f'{tier}. {labels["tiers"][tier]}' if language == "en" else f'{tier}．{labels["tiers"][tier]}'
+        html_parts.append(f'<p style="margin:14px 0 4px;font-size:14px;font-weight:700;">{_html(heading)}</p>')
+        text_parts.append(heading)
+        if tier == 3:  # one compact line
+            items = [f'{_key_date_label(row["date"], None, language)} {title_of(row)}' for row in tier_rows]
+            html_parts.append(f'<p style="margin:0 0 6px;color:#5f6368;font-size:13px;line-height:1.6;">{_html(" · ".join(items))}</p>')
+            text_parts.extend([" · ".join(items), ""])
+            continue
+        for row in tier_rows:
+            when = _key_date_label(row["date"], row.get("time"), language)
+            status = "" if row.get("status") != "tentative" else (
+                f'（{labels["tentative"]}）' if language == "zh-CN" else f' ({labels["tentative"]})')
+            html_parts.append('<div style="margin:0;padding:8px 0;font-size:14px;line-height:1.6;">'
+                              f'<p style="margin:0;"><strong>{_html(when)}</strong> — {_html(title_of(row))}{_html(status)}</p>')
+            text_parts.append(f"- {when} — {title_of(row)}{status}")
+            why = _text(row.get(f"why_{suffix}"))
+            if why and tier == 1:
+                html_parts.append(f'<p style="margin:2px 0;color:#4b5563;font-size:13px;">{_html(labels["why"])}: {_html(why)}</p>')
+                text_parts.append(f'  {labels["why"]}: {why}')
+            this_month = _text(row.get(f"note_{suffix}"))
+            if this_month:
+                html_parts.append(f'<p style="margin:2px 0;font-size:13px;">{_html(labels["this_month"])}: {_html(this_month)}</p>')
+                text_parts.append(f'  {labels["this_month"]}: {this_month}')
+            quote = row.get("quote") if isinstance(row.get("quote"), dict) else None
+            rungs = [(_text(rung.get("label")), format_probability(rung.get("probability")))
+                     for rung in _records(quote.get("rungs"))] if quote else []
+            if language == "zh-CN":
+                rungs = [(re.sub(r"^Above ", "高于 ", label), value) for label, value in rungs]
+            rungs = [(label, value) for label, value in rungs if label and value != "—"]
+            quote_url = _safe_url(quote.get("url")) if quote else ""
+            if rungs and quote_url:
+                series = _text(quote.get(f"label_{suffix}")) or _text(quote.get("label_en"))
+                quote_text = f'Kalshi · {series}: ' + " · ".join(f"{label} {value}" for label, value in rungs)
+                html_parts.append(f'<p style="margin:2px 0;font-size:13px;"><a href="{escape(quote_url, quote=True)}" '
+                                  f'target="_blank" rel="noopener noreferrer" style="{link_style}">Kalshi</a> · '
+                                  f'{_html(series)}: {_html(" · ".join(f"{label} {value}" for label, value in rungs))}</p>')
+                text_parts.append(f"  {quote_text}")
+            url = _safe_url(row.get("source_url"))
+            source = _text(row.get("source_name"))
+            if url and source:
+                html_parts.append(f'<p style="margin:2px 0 0;color:#5f6368;font-size:12px;">'
+                                  f'<a href="{escape(url, quote=True)}" target="_blank" rel="noopener noreferrer" '
+                                  f'style="{link_style}">{_html(source)}</a></p>')
+                text_parts.append(f"  {source} — {url}")
+            html_parts.append('</div>')
+        text_parts.append("")
+    html_parts.append(f'<p style="margin:10px 0 6px;color:#5f6368;font-size:11px;line-height:1.55;">{_html(labels["note"])}</p></td></tr>')
+    text_parts.extend([labels["note"], ""])
+    return html_parts, text_parts
 
 
 def _render_announcements(value: object, language: str) -> tuple[list[str], list[str]]:
@@ -493,12 +621,21 @@ def _render_digest_body(digest: dict, articles: list[dict]) -> tuple[list[str], 
     if subtitle:
         text_parts.append(subtitle)
     text_parts.extend([f'{labels["cutoff"]}: {cutoff}', ""])
+    key_block = digest.get("key_dates") if isinstance(digest.get("key_dates"), dict) else None
+    if key_block and key_block.get("mode") == "next":  # one line right under the masthead
+        line_html, line_text = _render_key_dates(key_block, language)
+        html_parts.extend(line_html)
+        text_parts.extend(line_text)
     notice_html, notice_text = _render_announcements(digest.get("announcements"), language)
     html_parts.extend(notice_html)
     text_parts.extend(notice_text)
     odds_html, odds_text = _render_fed_odds(digest.get("prediction_markets"), language)
     html_parts.extend(odds_html)
     text_parts.extend(odds_text)
+    if key_block and key_block.get("mode") == "full":  # month view after the Fed odds
+        dates_html, dates_text = _render_key_dates(key_block, language)
+        html_parts.extend(dates_html)
+        text_parts.extend(dates_text)
     coverage_html, coverage_text = _render_coverage_research(digest.get("coverage_research"), language)
     html_parts.extend(coverage_html)
     text_parts.extend(coverage_text)
