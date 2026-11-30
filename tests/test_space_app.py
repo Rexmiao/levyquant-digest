@@ -1133,7 +1133,7 @@ class HttpBoundaryTests(unittest.TestCase):
         self.assertTrue(icon.startswith("<svg") and "<script" not in icon)
         for colour in ("#0b1420", "#9cf0df", "#ffb27a"):
             self.assertIn(colour, icon)
-        for page in ("index.html", "archive.html", "admin.html"):
+        for page in ("index.html", "archive.html", "admin.html", "calendar.html"):
             self.assertIn('<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">',
                           (static / page).read_text(encoding="utf-8"))
 
@@ -1522,7 +1522,7 @@ class ThemeBootstrapTests(unittest.TestCase):
         import base64, hashlib, re
         expected = "'sha256-" + base64.b64encode(hashlib.sha256(space_app.THEME_BOOTSTRAP.encode()).digest()).decode() + "'"
         self.assertEqual(space_app.THEME_BOOTSTRAP_CSP, expected)
-        for name in ("index.html", "archive.html"):
+        for name in ("index.html", "archive.html", "calendar.html"):
             with self.subTest(page=name):
                 page = (self.STATIC / name).read_text(encoding="utf-8")
                 inline = re.findall(r"<script>(.*?)</script>", page, re.S)

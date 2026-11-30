@@ -358,6 +358,44 @@
     keyCategory_sec_filing: 'SEC filing', keyCategory_earnings: 'Earnings / company event',
     keyCategory_funding: 'Funding deadline', keyCategory_lockup: 'Lock-up expiry', keyCategory_other: 'Other'
   });
+  Object.assign(TEXT.en, {
+    calendarLink: 'Calendar', calendarPageTitle: 'Lévy Quant — Key dates calendar',
+    calendarDescription: 'Key dates for U.S. markets: Fed decisions, jobs, inflation, GDP, filing deadlines and company events, ranked by whether they can move the whole market.',
+    calendarEyebrow: 'KEY DATES', calendarHeading: 'Market calendar',
+    calendarCopy: 'Fed decisions, jobs and inflation data, GDP, filing deadlines and company events, ranked by whether they can move the whole market. All times are New York time.',
+    calendarPrevious: 'Previous month', calendarNext: 'Next month', calendarToday: 'Today',
+    calendarLegend1: 'Can move the whole market', calendarLegend2: 'Secondary', calendarLegend3: 'Usually ignorable',
+    calendarEditorNote: 'Editor\'s view:', calendarLoading: 'Loading the calendar…',
+    calendarUnavailable: 'The calendar could not be loaded. Please try again later.',
+    calendarGaps: 'Some official sources could not be read just now: {names}.',
+    calendarNoEvents: 'No key dates on this day.', calendarTimeUnknown: 'Time not announced',
+    calendarTentative: 'Tentative (estimated)', calendarManual: 'Added manually',
+    calendarWhy: 'Why it matters (editorial)', calendarNote: 'This month (editorial)',
+    calendarSource: 'Source', calendarEt: 'ET', calendarDayEvents: '{count} key dates',
+    calendarFootnote: 'Dates come from official schedules (Federal Reserve, BLS, BEA, SEC filing rules) and company announcements; tentative dates are estimates. Rankings, “why it matters” and notes are Lévy Quant editorial views, not investment advice.',
+    calendarJsonLink: 'Machine-readable calendar (JSON)',
+    calShort_fomc: 'FOMC', calShort_cpi: 'CPI', calShort_nfp: 'Jobs', calShort_pce: 'PCE', calShort_gdp: 'GDP',
+    calShort_ppi: 'PPI', calShort_jolts: 'JOLTS', calShort_funding: 'Funding', calShort_lockup: 'Lock-up', calShort_earnings: 'results'
+  });
+  Object.assign(TEXT.zh, {
+    calendarLink: '日历', calendarPageTitle: 'Lévy Quant｜关键日期日历',
+    calendarDescription: '美国市场关键日期：美联储决议、就业、通胀、GDP、财报提交截止和公司活动，按能否改变大盘方向分档。',
+    calendarEyebrow: '关键日期', calendarHeading: '市场日历',
+    calendarCopy: '美联储决议、就业与通胀数据、GDP、财报提交截止和公司活动，按“能不能改变大盘方向”分档。所有时间均为纽约时间。',
+    calendarPrevious: '上个月', calendarNext: '下个月', calendarToday: '今天',
+    calendarLegend1: '可能改变大盘方向', calendarLegend2: '次一级', calendarLegend3: '基本可以不看',
+    calendarEditorNote: '编辑总评：', calendarLoading: '正在加载日历…',
+    calendarUnavailable: '暂时无法加载日历，请稍后再试。',
+    calendarGaps: '暂时读不到部分官方来源：{names}。',
+    calendarNoEvents: '这一天没有关键日期。', calendarTimeUnknown: '时间未公布',
+    calendarTentative: '待定（估算）', calendarManual: '手动添加',
+    calendarWhy: '为什么重要（编辑观点）', calendarNote: '本月看点（编辑观点）',
+    calendarSource: '来源', calendarEt: '纽约时间', calendarDayEvents: '{count} 个关键日期',
+    calendarFootnote: '日期来自官方日程（美联储、BLS、BEA、SEC 提交规则）和公司公告；待定日期为估算。排序、“为什么重要”和看点都是 Lévy Quant 的编辑观点，不构成投资建议。',
+    calendarJsonLink: '机读日历文件（JSON）',
+    calShort_fomc: '议息', calShort_cpi: 'CPI', calShort_nfp: '非农', calShort_pce: 'PCE', calShort_gdp: 'GDP',
+    calShort_ppi: 'PPI', calShort_jolts: '职位空缺', calShort_funding: '拨款到期', calShort_lockup: '解禁', calShort_earnings: '财报'
+  });
   Object.assign(TEXT.zh, {
     keyDatesEyebrow: '关键日期', keyDatesTitle: '关键日期日历',
     keyDatesCopy: '官方日期（美联储、BLS、BEA、SEC）自动读取。可以添加官方日程没有的事件，按“能不能改变大盘方向”给任何事件排重要度，并写本月看点。看点会标注为编辑观点。保存不会发送邮件。',
@@ -885,6 +923,8 @@
     renderDateline();
     if (document.body.dataset.page === 'archive') {
       renderArchive();
+    } else if (document.body.dataset.page === 'calendar') {
+      renderCalendar();
     } else if (document.body.dataset.page === 'admin') {
       if (view.adminStatus) renderAdminStatus();
       renderSubscribers();
@@ -1207,6 +1247,168 @@
     } finally {
       if (sequence === archiveOpenSequence) { archiveState.opening = false; renderArchive(); }
     }
+  }
+  // --- Public key-dates calendar (/calendar), reading /api/calendar.json ---
+  const calendarState = {data: null, status: 'loading', month: '', selected: ''};
+  function newYorkToday() {
+    return new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York'}).format(new Date());
+  }
+  function calendarShortLabel(row) {
+    const tickers = Array.isArray(row.tickers) ? row.tickers : [];
+    if (row.category === 'sec_filing') {
+      const form = /10-K/.test(row.title_en || '') ? '10-K' : '10-Q';
+      return tickers.length ? tickers[0] + ' ' + form : form;
+    }
+    if (row.category === 'earnings' && tickers.length) return tickers[0] + ' ' + t('calShort_earnings');
+    if (TEXT.en['calShort_' + row.category] && row.category !== 'earnings') return t('calShort_' + row.category);
+    const title = keyDateTitle(row);
+    return Array.from(title).length > 14 ? Array.from(title).slice(0, 13).join('') + '…' : title;
+  }
+  function calendarMonthLabel(month) {
+    const [year, number] = month.split('-').map(Number);
+    return new Intl.DateTimeFormat(language === 'zh' ? 'zh-CN' : 'en-US', {year: 'numeric', month: 'long', timeZone: 'UTC'})
+      .format(new Date(Date.UTC(year, number - 1, 1)));
+  }
+  function calendarDayLabel(day) {
+    const [year, month, date] = day.split('-').map(Number);
+    return new Intl.DateTimeFormat(language === 'zh' ? 'zh-CN' : 'en-US', {weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC'})
+      .format(new Date(Date.UTC(year, month - 1, date)));
+  }
+  function shiftMonth(month, delta) {
+    const [year, number] = month.split('-').map(Number);
+    const moved = new Date(Date.UTC(year, number - 1 + delta, 1));
+    return moved.getUTCFullYear() + '-' + String(moved.getUTCMonth() + 1).padStart(2, '0');
+  }
+  function calendarEvents() {
+    const events = calendarState.data && Array.isArray(calendarState.data.events) ? calendarState.data.events : [];
+    return events.filter(row => row && /^\d{4}-\d{2}-\d{2}$/.test(row.date || '') && [1, 2, 3].includes(row.importance));
+  }
+  function renderCalendar() {
+    if (!$('calendar-body') || !/^\d{4}-\d{2}$/.test(calendarState.month)) return;
+    const state = calendarState;
+    const status = $('calendar-status');
+    status.textContent = state.status === 'loading' ? t('calendarLoading') : state.status === 'unavailable' ? t('calendarUnavailable') :
+      (state.data && Array.isArray(state.data.gaps) && state.data.gaps.length ? t('calendarGaps', {names: state.data.gaps.join(language === 'zh' ? '、' : ', ')}) : '');
+    status.classList.toggle('error', state.status === 'unavailable');
+    $('calendar-month-label').textContent = calendarMonthLabel(state.month);
+    const weekdayNames = language === 'zh' ? ['一', '二', '三', '四', '五', '六', '日'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    $('calendar-weekdays').replaceChildren(...weekdayNames.map(name => {
+      const th = document.createElement('th'); th.scope = 'col'; th.textContent = name; return th;
+    }));
+    const notes = state.data && state.data.month_notes && state.data.month_notes.notes || {};
+    const note = (notes[state.month] || {})[language === 'zh' ? 'zh' : 'en'] || '';
+    $('calendar-month-note').hidden = !note;
+    $('calendar-month-note-text').textContent = note;
+    const byDay = new Map();
+    for (const row of calendarEvents()) {
+      if (!row.date.startsWith(state.month + '-')) continue;
+      if (!byDay.has(row.date)) byDay.set(row.date, []);
+      byDay.get(row.date).push(row);
+    }
+    const [year, month] = state.month.split('-').map(Number);
+    const first = new Date(Date.UTC(year, month - 1, 1));
+    const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const lead = (first.getUTCDay() + 6) % 7; // Monday first
+    const today = newYorkToday();
+    const rows = [];
+    let cells = [];
+    const pushRow = () => { const tr = document.createElement('tr'); tr.append(...cells); rows.push(tr); cells = []; };
+    for (let index = 0; index < lead; index++) { const td = document.createElement('td'); td.className = 'cal-empty'; cells.push(td); }
+    for (let date = 1; date <= days; date++) {
+      const day = state.month + '-' + String(date).padStart(2, '0');
+      const td = document.createElement('td');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cal-day' + (day === today ? ' cal-today' : '') + (day === state.selected ? ' cal-selected' : '');
+      button.setAttribute('aria-pressed', String(day === state.selected));
+      const events = (byDay.get(day) || []).sort((a, b) => a.importance - b.importance || (a.time || '99:99').localeCompare(b.time || '99:99'));
+      button.setAttribute('aria-label', calendarDayLabel(day) + (events.length ? ' · ' + t('calendarDayEvents', {count: events.length}) : ''));
+      const number = document.createElement('span');
+      number.className = 'cal-number'; number.textContent = String(date);
+      button.append(number);
+      for (const row of events) {
+        const chip = document.createElement('span');
+        chip.className = 'cal-chip cal-i' + row.importance;
+        chip.textContent = calendarShortLabel(row);
+        button.append(chip);
+      }
+      button.addEventListener('click', () => { state.selected = day; renderCalendar(); $('calendar-day-heading').focus({preventScroll: false}); });
+      td.append(button);
+      if ((lead + date - 1) % 7 >= 5) td.className = 'cal-weekend';
+      cells.push(td);
+      if (cells.length === 7) pushRow();
+    }
+    if (cells.length) { while (cells.length < 7) { const td = document.createElement('td'); td.className = 'cal-empty'; cells.push(td); } pushRow(); }
+    $('calendar-body').replaceChildren(...rows);
+    renderCalendarDay();
+  }
+  function renderCalendarDay() {
+    const state = calendarState;
+    $('calendar-day-heading').textContent = state.selected ? calendarDayLabel(state.selected) : '';
+    const list = $('calendar-day-list');
+    const editorial = state.data && state.data.editorial && state.data.editorial.by_category || {};
+    const events = calendarEvents().filter(row => row.date === state.selected)
+      .sort((a, b) => a.importance - b.importance || (a.time || '99:99').localeCompare(b.time || '99:99'));
+    if (!events.length) {
+      const li = document.createElement('li'); li.className = 'muted';
+      li.textContent = state.status === 'ready' ? t('calendarNoEvents') : '';
+      list.replaceChildren(li);
+      return;
+    }
+    list.replaceChildren(...events.map(row => {
+      const li = document.createElement('li');
+      li.className = 'cal-event cal-event-i' + row.importance;
+      const head = document.createElement('p');
+      head.className = 'cal-event-head';
+      const time = document.createElement('span');
+      time.className = 'cal-event-time';
+      time.textContent = row.time ? row.time + ' ' + t('calendarEt') : t('calendarTimeUnknown');
+      const title = document.createElement('strong');
+      title.textContent = keyDateTitle(row);
+      head.append(time, ' ', title);
+      const meta = document.createElement('p');
+      meta.className = 'small muted';
+      meta.textContent = [t('keyCategory_' + row.category), t('keyDatesImportance' + row.importance),
+        row.status === 'tentative' ? t('calendarTentative') : '', row.origin === 'manual' ? t('calendarManual') : ''].filter(Boolean).join(' · ');
+      li.append(head, meta);
+      const why = (editorial[row.category] || {})[language === 'zh' ? 'why_zh' : 'why_en'];
+      if (why && row.importance === 1) {
+        const p = document.createElement('p'); p.className = 'small';
+        p.textContent = t('calendarWhy') + (language === 'zh' ? '：' : ': ') + why;
+        li.append(p);
+      }
+      const note = language === 'zh' ? row.note_zh : row.note_en;
+      if (note) {
+        const p = document.createElement('p'); p.className = 'small cal-event-note';
+        p.textContent = t('calendarNote') + (language === 'zh' ? '：' : ': ') + note;
+        li.append(p);
+      }
+      if (typeof row.source_url === 'string' && /^https:\/\//.test(row.source_url)) {
+        const a = document.createElement('a');
+        a.className = 'text-link small'; a.href = row.source_url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.textContent = t('calendarSource') + (language === 'zh' ? '：' : ': ') + (row.source_name || row.source_url);
+        li.append(a);
+      }
+      return li;
+    }));
+  }
+  async function calendarPage() {
+    const today = newYorkToday();
+    calendarState.month = today.slice(0, 7);
+    calendarState.selected = today;
+    $('calendar-prev').addEventListener('click', () => { calendarState.month = shiftMonth(calendarState.month, -1); renderCalendar(); });
+    $('calendar-next').addEventListener('click', () => { calendarState.month = shiftMonth(calendarState.month, 1); renderCalendar(); });
+    $('calendar-today').addEventListener('click', () => { calendarState.month = today.slice(0, 7); calendarState.selected = today; renderCalendar(); });
+    renderCalendar();
+    try {
+      const data = await api('/api/calendar.json');
+      if (!data || data.schema !== 'levyquant-calendar/1' || !Array.isArray(data.events)) throw errorFor('calendarUnavailable');
+      calendarState.data = data;
+      calendarState.status = 'ready';
+    } catch {
+      calendarState.status = 'unavailable';
+    }
+    renderCalendar();
   }
   function archivePage() {
     $('archive-query').addEventListener('input', () => { archiveState.query = $('archive-query').value; archiveFiltersChanged(); });
@@ -2763,6 +2965,7 @@
   paintThemeButtons();
   setLanguage(preferredLanguage());
   if (document.body.dataset.page === 'archive') archivePage();
+  else if (document.body.dataset.page === 'calendar') calendarPage();
   else if (document.body.dataset.page === 'admin') adminPage();
   else publicPage();
 })();

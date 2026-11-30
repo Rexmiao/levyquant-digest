@@ -16,7 +16,7 @@ COPY --chown=1000:1000 levyquant/__init__.py levyquant/daily.py levyquant/editor
 COPY --chown=1000:1000 config/cloud.json config/official-sources.json config/friend-sources.json config/coverage-research.json config/key-dates.json ./config/
 COPY --chown=1000:1000 tools/editor-output.schema.json ./tools/editor-output.schema.json
 COPY --chown=1000:1000 agent.prompt.md ./agent.prompt.md
-COPY --chown=1000:1000 runtime/huggingface/static/index.html runtime/huggingface/static/admin.html runtime/huggingface/static/archive.html runtime/huggingface/static/app.js runtime/huggingface/static/app.css runtime/huggingface/static/favicon.svg ./runtime/huggingface/static/
+COPY --chown=1000:1000 runtime/huggingface/static/index.html runtime/huggingface/static/admin.html runtime/huggingface/static/archive.html runtime/huggingface/static/calendar.html runtime/huggingface/static/app.js runtime/huggingface/static/app.css runtime/huggingface/static/favicon.svg ./runtime/huggingface/static/
 
 USER 1000:1000
 EXPOSE 7860

@@ -231,6 +231,89 @@ def _key_date_label(day: str, time: object, language: str) -> str:
             + (f" · {clock} ET" if clock else ""))
 
 
+_SHORT_LABELS = {
+    "en": {"fomc": "FOMC", "cpi": "CPI", "nfp": "Jobs", "pce": "PCE", "gdp": "GDP", "ppi": "PPI",
+           "jolts": "JOLTS", "funding": "Funding", "lockup": "Lock-up", "earnings": "results"},
+    "zh-CN": {"fomc": "议息", "cpi": "CPI", "nfp": "非农", "pce": "PCE", "gdp": "GDP", "ppi": "PPI",
+              "jolts": "职位空缺", "funding": "拨款到期", "lockup": "解禁", "earnings": "财报"},
+}
+_GRID_DAYS = {"en": ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
+              "zh-CN": ("一", "二", "三", "四", "五", "六", "日")}
+
+
+def _short_label(row: dict, language: str) -> str:
+    """A few characters for a calendar cell; the list below carries the full title."""
+    labels = _SHORT_LABELS[language]
+    category = row.get("category")
+    tickers = [ticker for ticker in row.get("tickers") or [] if isinstance(ticker, str)]
+    if category == "sec_filing":
+        form = "10-K" if "10-K" in _text(row.get("title_en")) else "10-Q"
+        return f"{tickers[0]} {form}" if tickers else form
+    if category == "earnings" and tickers:
+        return f"{tickers[0]} {labels['earnings']}"
+    if category in labels and category != "earnings":
+        return labels[category]
+    title = _text(row.get("title_zh" if language == "zh-CN" else "title_en")) or _text(row.get("title_en"))
+    return title if len(title) <= 14 else title[:13] + "…"
+
+
+def _render_month_grid(block: dict, rows: list[dict], language: str) -> tuple[list[str], list[str]]:
+    """Email-safe month calendar (plain table, inline styles) for the block's month."""
+    import calendar as _calendar
+    try:
+        year, month = map(int, str(block.get("month")).split("-"))
+        today = datetime.strptime(block.get("today"), "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return [], []
+    by_day: dict[int, list[dict]] = {}
+    for row in rows:
+        try:
+            day = datetime.strptime(row["date"], "%Y-%m-%d").date()
+        except (KeyError, TypeError, ValueError):
+            continue
+        if (day.year, day.month) == (year, month):
+            by_day.setdefault(day.day, []).append(row)
+    title = f"{year}年{month}月" if language == "zh-CN" else f"{_MONTH_ABBR[month - 1]} {year}"
+    cell = "width:14.28%;vertical-align:top;border:1px solid #e3e6ea;padding:4px 4px 6px;height:58px;"
+    html = ['<p style="margin:12px 0 6px;font-size:14px;font-weight:700;">' + _html(title) + '</p>'
+            '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+            'style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;line-height:1.35;">'
+            '<tr>' + "".join(f'<th style="padding:4px 0;color:#5f6368;font-weight:700;text-align:center;">{_html(name)}</th>'
+                             for name in _GRID_DAYS[language]) + '</tr>']
+    text = [title]
+    for week in _calendar.Calendar(firstweekday=0).monthdayscalendar(year, month):
+        html.append("<tr>")
+        for index, day in enumerate(week):
+            if not day:
+                html.append(f'<td style="{cell}background-color:#fafafa;"></td>')
+                continue
+            is_today = (year, month, day) == (today.year, today.month, today.day)
+            weekend = index >= 5
+            style = cell + ("border:2px solid #1a3d7c;" if is_today else "") + ("background-color:#fafafa;" if weekend else "")
+            parts = [f'<div style="color:{"#1a3d7c" if is_today else "#5f6368"};font-weight:{"700" if is_today else "400"};">{day}</div>']
+            for row in sorted(by_day.get(day, []), key=lambda item: (item.get("importance", 3), item.get("time") or "99:99")):
+                label = _short_label(row, language)
+                importance = row.get("importance")
+                if importance == 1:
+                    chip = "background-color:#fdf0d5;color:#5a3a00;font-weight:700;"
+                elif importance == 2:
+                    chip = "background-color:#eef2f8;color:#1f2d44;"
+                else:
+                    chip = "color:#80868b;"
+                parts.append(f'<div style="margin-top:2px;padding:1px 3px;border-radius:2px;{chip}">{_html(label)}</div>')
+                text.append(f"  {month}/{day} {label}")
+            html.append(f'<td style="{style}">' + "".join(parts) + "</td>")
+        html.append("</tr>")
+    html.append("</table>")
+    legend = (("can move the whole market", "secondary", "usually ignorable", "outlined: today") if language == "en"
+              else ("可能改变大盘方向", "次一级", "基本可以不看", "粗框：今天"))
+    html.append('<p style="margin:6px 0 0;font-size:11px;color:#5f6368;">'
+                f'<span style="padding:0 4px;background-color:#fdf0d5;color:#5a3a00;font-weight:700;">{_html(legend[0])}</span> '
+                f'<span style="padding:0 4px;background-color:#eef2f8;color:#1f2d44;">{_html(legend[1])}</span> '
+                f'<span style="padding:0 4px;color:#80868b;">{_html(legend[2])}</span> · {_html(legend[3])}</p>')
+    return html, []  # the plain-text list below already names every date
+
+
 def _render_key_dates(block: dict, language: str) -> tuple[list[str], list[str]]:
     """Deterministic key-dates block: official dates, venue quotes, labelled editorial text."""
     labels = _KEY_DATE_LABELS[language]
@@ -262,6 +345,9 @@ def _render_key_dates(block: dict, language: str) -> tuple[list[str], list[str]]
                   '<h2 style="margin:0;font-size:16px;line-height:1.4;font-weight:700;letter-spacing:0.25px;">'
                   f'{_html(labels["heading"])}</h2></td></tr><tr><td style="padding:4px 0 0;">']
     text_parts = [labels["heading"], "-" * 36]
+    grid_html, grid_text = _render_month_grid(block, rows, language)
+    html_parts.extend(grid_html)
+    text_parts.extend(grid_text)
     note = _text((block.get("note") or {}).get(suffix)) if isinstance(block.get("note"), dict) else ""
     if note:
         html_parts.append('<p style="margin:10px 0;padding:10px 12px;background-color:#fbf6ea;font-size:14px;line-height:1.6;">'

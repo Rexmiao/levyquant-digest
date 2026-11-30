@@ -239,6 +239,14 @@ class OutputTests(unittest.TestCase):
                          "3. Usually ignorable", "not investment advice"):
             self.assertIn(expected, text)
         self.assertNotIn("停摆会推迟数据发布。", text.split("简体中文版")[0])  # Chinese-only note stays in Chinese
+        english_html = html.split('data-digest-language="zh-CN"')[0]
+        for expected in ("Dec 2026", ">Jobs<", ">NVDA 10-Q<", ">FOMC<", ">CPI<", ">Funding<", "can move the whole market"):
+            self.assertIn(expected, english_html)  # month grid, email-safe table
+        self.assertIn("border:2px solid #1a3d7c;", english_html)  # today outlined
+        for expected in ("2026年12月", ">非农<", ">议息<", ">拨款到期<", "粗框：今天"):
+            self.assertIn(expected, html)
+        self.assertLess(english_html.index("Dec 2026"), english_html.index("1. Can move the whole market"))
+        self.assertNotIn("<script", html)
         line = kd.briefing_block(events, SETTINGS, manual, today=date(2026, 12, 2), full=False)
         self.assertEqual(line["mode"], "next")
         html, text = render_digest({**digest, "key_dates": line}, [])
@@ -320,6 +328,29 @@ class SpaceKeyDatesTests(unittest.TestCase):
         finally:
             connection.close()
         self.assertNotIn("Access-Control-Allow-Origin", other)
+
+    def test_calendar_page_is_served_with_the_shared_theme_script(self):
+        page = (ROOT / "runtime/huggingface/static/calendar.html").read_text(encoding="utf-8")
+        self.assertIn('data-page="calendar"', page)
+        self.assertIn('href="/api/calendar.json"', page)
+        for name in ("index.html", "archive.html"):
+            self.assertIn('href="/calendar"', (ROOT / "runtime/huggingface/static" / name).read_text(encoding="utf-8"))
+        app = space_app.SpaceApplication(ENV, static_root=ROOT / "runtime/huggingface/static",
+                                         store_factory=lambda: self.store)
+        server = space_app.SpaceHTTPServer(("127.0.0.1", 0), app)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        connection = http.client.HTTPConnection(*server.server_address, timeout=5)
+        try:
+            connection.request("GET", "/calendar")
+            response = connection.getresponse()
+            body = response.read().decode()
+        finally:
+            connection.close()
+        self.assertEqual(response.status, 200)
+        self.assertIn("Market calendar", body)
+        self.assertIn(space_app.THEME_BOOTSTRAP_CSP, response.getheader("Content-Security-Policy"))
 
 
 if __name__ == "__main__":
