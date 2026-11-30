@@ -30,6 +30,7 @@ from . import daily
 from . import archive
 from . import coverage_research
 from . import key_dates
+from . import editor_picks
 from . import ses_api, subscription_mail
 from .admin_auth import SESSION_TTL as ADMIN_SESSION_TTL, AdminAuthService
 from .delivery_reports import read_run_reports, summarize_edition
@@ -368,6 +369,7 @@ class SpaceApplication:
         self._archive_bodies = OrderedDict()
         # Key dates: official sources cached for hours, the public document for minutes.
         self._key_dates_fetch = None  # tests inject an offline fetch
+        self._picks_fetch = None  # tests inject an offline page reader
         self._key_dates_lock = threading.Lock()
         self._key_dates_official = None
         self._key_dates_official_at = 0.0
@@ -598,6 +600,37 @@ class SpaceApplication:
         return {"revision": manual["revision"], "events": events, "month_notes": manual["month_notes"],
                 "categories": list(key_dates.CATEGORIES), "default_importance": key_dates.DEFAULT_IMPORTANCE,
                 "gaps": gaps}
+
+    # --- Editor's picks ------------------------------------------------------------
+
+    def _admin_picks(self) -> dict:
+        state = editor_picks.read_picks(self._new_store())
+        now = datetime.now(timezone.utc)
+        return {"revision": state["revision"], "picks": editor_picks.public_rows(state, now=now),
+                "max_per_edition": editor_picks.MAX_PER_EDITION, "ttl_hours": int(editor_picks.PICK_TTL.total_seconds() // 3600)}
+
+    def _preview_pick(self, body: dict) -> dict:
+        _body_fields(body, {"url"})
+        try:
+            page = (self._picks_fetch or editor_picks.fetch_page)(editor_picks.validate_url(body.get("url")))
+        except editor_picks.PickError as error:
+            if error.code in ("invalid_url", "url_not_public"):
+                raise AppError(400, error.code) from None
+            return {"status": "unreadable", "reason": error.code}
+        return {"status": "ok", "page": page}
+
+    def _save_pick(self, body: dict) -> dict:
+        _body_fields(body, {"revision", "change"})
+        try:
+            editor_picks.write_change(self._new_store(), body.get("change"), body.get("revision"),
+                                      fetch=self._picks_fetch or editor_picks.fetch_page)
+        except editor_picks.PickError as error:
+            known = {"invalid_url", "url_not_public", "title_required", "duplicate_pick", "not_found", "already_used"}
+            raise AppError(404 if error.code == "not_found" else 400,
+                           error.code if error.code in known else "invalid_pick") from None
+        except StateConflict:
+            raise AppError(409, "picks_conflict") from None
+        return self._admin_picks()
 
     def _save_key_dates(self, body: dict) -> dict:
         _body_fields(body, {"revision", "change"})
@@ -999,6 +1032,12 @@ class SpaceApplication:
             return 200, self._admin_key_dates()
         if method == "POST" and path == "/api/admin/key-dates":
             return 200, self._save_key_dates(body)
+        if method == "GET" and path == "/api/admin/editor-picks":
+            return 200, self._admin_picks()
+        if method == "POST" and path == "/api/admin/editor-picks/preview":
+            return 200, self._preview_pick(body)
+        if method == "POST" and path == "/api/admin/editor-picks":
+            return 200, self._save_pick(body)
         if ((method == "GET" and path == "/api/archive")
                 or (method == "POST" and path in ("/api/archive/search", "/api/archive/edition"))):
             self._archive_limiter.check(client_id)

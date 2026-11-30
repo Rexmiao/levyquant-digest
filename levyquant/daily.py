@@ -16,7 +16,8 @@ from zoneinfo import ZoneInfo
 from . import coverage_research
 from . import key_dates
 from . import editor as editor_module
-from .editor import EditorError, editor_to_digest, generate_editor, merge_editors, translate_digest
+from .editor import EditorError, editor_to_digest, generate_editor, merge_editors, translate_digest, translate_texts
+from . import editor_picks
 from .delivery_reports import COUNT_FIELDS, ERROR_TYPES, RESULT_CODES, SUMMARY_FIELDS, record_run_report, summarize_edition
 from .feeds import DIAGNOSTIC_STATUSES, collect_sources
 from .render import RECIPIENT_FOOTER_SLOT, _safe_url, render_bilingual_digest, render_digest
@@ -169,7 +170,7 @@ def validate_config(config: dict) -> None:
         raise ConfigurationError("The prediction-market setting must be a boolean")
     if type(config.get("coverage_research", False)) is not bool:
         raise ConfigurationError("The coverage-research setting must be a boolean")
-    for name in ("key_dates", "key_dates_full_in_preview"):
+    for name in ("key_dates", "key_dates_full_in_preview", "editor_picks"):
         if type(config.get(name, False)) is not bool:
             raise ConfigurationError("The key-dates settings must be booleans")
     validate_announcements(config.get("announcements", []))
@@ -683,6 +684,45 @@ def _key_dates_store(mode: str, environment: dict, store):
     return store
 
 
+def _pending_picks(config: dict, mode: str, environment: dict, store, now: datetime) -> list[dict]:
+    """Editor's picks waiting for this edition; a read failure leaves them out."""
+    if config.get("editor_picks") is not True:
+        return []
+    try:
+        state = editor_picks.read_picks(_key_dates_store(mode, environment, store))
+        return editor_picks.pending_for_edition(state, now=now)
+    except Exception:  # noqa: BLE001 - picks are optional; the edition still goes out
+        return []
+
+
+def _translated_picks(items: list[dict], config: dict, environment: dict) -> list[dict]:
+    """Chinese copy of picks; the original wording is kept if translation fails its checks."""
+    texts = {}
+    for index, row in enumerate(items):
+        texts[f"pick{index}.title"] = row["title"]
+        if row.get("description"):
+            texts[f"pick{index}.description"] = row["description"]
+    try:
+        translated = translate_texts(texts, api_key=environment["GEMINI_API_KEY"], model=config["model"],
+                                     max_output_tokens=config["max_output_tokens"], timeout=GEMINI_TIMEOUT_SECONDS)
+    except EditorError:
+        return deepcopy(items)
+    return [{**row, "title": translated.get(f"pick{index}.title", row["title"]),
+             "description": translated.get(f"pick{index}.description", row.get("description", "")),
+             "translated": True}
+            for index, row in enumerate(items)]
+
+
+def _mark_picks_used(store, edition: dict, date: str, now: datetime) -> None:
+    ids = edition.get("editor_pick_ids")
+    if not isinstance(ids, list) or not ids:
+        return
+    try:
+        editor_picks.mark_used(store, [value for value in ids if isinstance(value, str)], day=date, now=now)
+    except Exception:  # noqa: BLE001 - delivery already happened; an unmarked pick expires after 48 hours
+        pass
+
+
 def _key_dates_block(config: dict, mode: str, environment: dict, store, now: datetime, research) -> dict | None:
     try:
         settings = key_dates.read_settings(ROOT / config.get("key_dates_manifest", "config/key-dates.json"))
@@ -774,6 +814,7 @@ def _run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_set
                 # Recover publication/history if an earlier run stopped after sending.
                 _publish_sent_edition(store, edition, history, now=now, history_days=config["history_days"],
                                       preserve_same_date=True)
+                _mark_picks_used(store, edition, date, now)
                 return {"mode": mode, "status": "already_submitted_no_mail_sent", "date": date, **receipt}
         subscription_service = SubscriptionService(store, environment["STATE_ENCRYPTION_KEY"],
                                                    environment["DIGEST_PUBLIC_BASE_URL"], now=now)
@@ -824,6 +865,12 @@ def _run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_set
             raise ConfigurationError("All enabled sources are unavailable or unusable; no digest will be sent")
         previous_ids = {item.get("id") for item in history["events"]}
         articles = [article for article in articles if article["id"] not in previous_ids]
+        chosen_picks = _pending_picks(config, mode, environment, store, now)
+        if chosen_picks:
+            # A picked story appears once, in the picks block, not again via the editor.
+            pick_keys = {editor_picks.url_key(row["url"]) for row in chosen_picks}
+            articles = [article for article in articles
+                        if editor_picks.url_key(str(article.get("url") or "")) not in pick_keys]
         articles, enrichment_warnings = enrich_articles(articles, timeout=config["fetch_timeout_seconds"],
                                                        max_articles=config["max_enriched_articles"])
         public, context_warnings = build_public_inputs(articles, config["max_source_characters"])
@@ -901,10 +948,14 @@ def _run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_set
             block = _key_dates_block(config, mode, environment, store, now, digest.get("coverage_research"))
             if block:
                 digest["key_dates"] = block
+        if chosen_picks:
+            digest["editor_picks"] = editor_picks.edition_items(chosen_picks)
         if config.get("include_chinese_translation"):
             chinese = translate_digest(digest, api_key=environment["GEMINI_API_KEY"],
                                        model=config["model"], max_output_tokens=config["max_output_tokens"],
                                        timeout=GEMINI_TIMEOUT_SECONDS)
+            if digest.get("editor_picks"):
+                chinese["editor_picks"] = _translated_picks(digest["editor_picks"], config, environment)
             html, text = render_bilingual_digest(digest, chinese, public)
         else:
             html, text = render_digest(digest, public)
@@ -919,7 +970,8 @@ def _run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_set
                    "configured_source_count": len(sources), "enabled_source_count": len(enabled_reports),
                    "source_diagnostics": reports, "article_count": len(public),
                    "section_count": len(digest.get("sections", [])),
-                   "warnings": warnings + enrichment_warnings}
+                   "warnings": warnings + enrichment_warnings,
+                   "editor_pick_ids": [row["id"] for row in chosen_picks]}
         edition["content_sha256"] = edition_fingerprint(edition)
         store.save(edition_path, edition)
     (output / "email-preview.html").write_text(edition["html"], encoding="utf-8")
@@ -945,6 +997,7 @@ def _run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_set
     # public stories have appeared; an incomplete edition remains frozen for reruns.
     if receipt["accepted"]:
         _publish_sent_edition(store, edition, history, now=now, history_days=config["history_days"])
+        _mark_picks_used(store, edition, date, now)
     status = "all_submissions_accepted" if receipt["blocked_or_failed"] == 0 else "delivery_needs_attention"
     return {"mode": mode, "status": status, "date": date, **receipt}
 

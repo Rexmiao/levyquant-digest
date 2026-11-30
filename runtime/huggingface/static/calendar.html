@@ -48,6 +48,19 @@
         <button id="calendar-next" class="button secondary" type="button" aria-label="Next month" data-i18n-aria-label="calendarNext">›</button>
         <button id="calendar-today" class="button secondary" type="button" data-i18n="calendarToday">Today</button>
       </div>
+      <form id="calendar-search" class="calendar-search" role="search" aria-label="Search key dates" data-i18n-aria-label="calendarSearchLabel">
+        <div><label for="calendar-jump" data-i18n="calendarJump">Go to date</label><input id="calendar-jump" type="date"></div>
+        <div class="calendar-search-wide"><label for="calendar-query" data-i18n="calendarQuery">Search</label><input id="calendar-query" type="search" maxlength="80" autocomplete="off" placeholder="CPI, FOMC, NVDA…" data-i18n-placeholder="calendarQueryPlaceholder"></div>
+        <div><label for="calendar-from" data-i18n="calendarFrom">From</label><input id="calendar-from" type="date"></div>
+        <div><label for="calendar-to" data-i18n="calendarTo">To</label><input id="calendar-to" type="date"></div>
+        <div><label for="calendar-category" data-i18n="calendarCategory">Category</label><select id="calendar-category"></select></div>
+        <div><label for="calendar-importance" data-i18n="calendarImportance">Importance</label><select id="calendar-importance"><option value="all" data-i18n="calendarAllLevels">All levels</option><option value="1" data-i18n="calendarLevel1">Only market-moving</option><option value="2" data-i18n="calendarLevel2">Market-moving and secondary</option></select></div>
+        <div class="calendar-search-actions"><button id="calendar-clear" class="button secondary" type="button" data-i18n="calendarClear">Clear</button></div>
+      </form>
+      <section id="calendar-results" class="calendar-results" aria-labelledby="calendar-results-heading" hidden>
+        <h3 id="calendar-results-heading"></h3>
+        <ol id="calendar-results-list" class="calendar-results-list"></ol>
+      </section>
       <p class="calendar-legend small"><span class="cal-chip cal-i1" data-i18n="calendarLegend1">Can move the whole market</span> <span class="cal-chip cal-i2" data-i18n="calendarLegend2">Secondary</span> <span class="cal-chip cal-i3" data-i18n="calendarLegend3">Usually ignorable</span></p>
       <p id="calendar-status" class="form-status" role="status" aria-live="polite"></p>
       <div id="calendar-month-note" class="calendar-month-note" hidden><strong data-i18n="calendarEditorNote">Editor's view</strong> <span id="calendar-month-note-text"></span></div>

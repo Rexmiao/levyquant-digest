@@ -852,6 +852,31 @@ def translate_digest(digest: dict, *, api_key: str, model: str,
     return translated
 
 
+def translate_texts(texts: dict[str, str], *, api_key: str, model: str, max_output_tokens: int,
+                    timeout: float = 90) -> dict[str, str]:
+    """Translate keyed public texts with the same per-text literal checks.
+
+    Texts that already contain Chinese are returned unchanged. Raises
+    EditorError when a chunk fails twice; callers decide the fallback.
+    """
+    result, targets = {}, []
+    for key, text in texts.items():
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", key) or not isinstance(text, str):
+            raise EditorError("Invalid translation input.", error_code="translation_invalid_input")
+        if not text.strip() or _HAN.search(text):
+            result[key] = text
+        elif len(text) > 20000 or _translation_unsafe(text):
+            raise EditorError("Invalid translation input.", error_code="translation_invalid_input")
+        else:
+            targets.append((key, text))
+    for start in range(0, len(targets), TRANSLATION_CHUNK_SIZE):
+        chunk = targets[start:start + TRANSLATION_CHUNK_SIZE]
+        for (key, _), text in zip(chunk, _translate_chunk(chunk, api_key=api_key, model=model,
+                                                          max_output_tokens=max_output_tokens, timeout=timeout)):
+            result[key] = text.strip()
+    return result
+
+
 TRANSLATION_CHUNK_SIZE = 30
 TRANSLATION_ATTEMPTS = 2
 

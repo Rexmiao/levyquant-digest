@@ -359,6 +359,48 @@
     keyCategory_funding: 'Funding deadline', keyCategory_lockup: 'Lock-up expiry', keyCategory_other: 'Other'
   });
   Object.assign(TEXT.en, {
+    picksEyebrow: 'EDITOR\'S PICKS', picksTitle: 'Add a story to the next edition',
+    picksCopy: 'Paste a news link you found. The page\'s own title and summary are read and shown to you first; your note appears as an editor\'s note. Each pick goes into the next daily edition once (up to 5 per edition) and expires after 48 hours if unused. Saving sends no email.',
+    picksUrl: 'News link (https)', picksRead: 'Read page', picksReading: 'Reading…',
+    picksTitleLabel: 'Headline (the page could not be read; enter its title)',
+    picksNoteZh: 'Why it matters, Chinese (editor\'s note, optional)', picksNoteEn: 'Why it matters, English (editor\'s note, optional)',
+    picksNoteHelp: 'A note appears only in the edition whose language it is written in.',
+    picksAdd: 'Add to next edition', picksAdding: 'Adding…', picksListLabel: 'Editor\'s picks',
+    picksPreviewOk: 'From the page (shown verbatim in the briefing):',
+    picksPreviewUnreadable: 'This page could not be read ({reason}). Enter its headline; the briefing will show the headline only, with the link.',
+    picksReason_page_blocked: 'the site blocks automated readers', picksReason_page_unreachable: 'no response',
+    picksReason_no_title: 'no title found', picksReason_not_a_web_page: 'not a web page',
+    picksInvalidUrl: 'Enter a public https link.', picksNeedRead: 'Read the page first.',
+    picksTitleRequired: 'Enter the headline.', picksDuplicate: 'This link is already waiting for the next edition.',
+    picksAdded: 'Added. It will appear in the next edition.', picksDeleted: 'Deleted.',
+    picksConflict: 'Another session changed the picks. The list has been reloaded; try again.',
+    picksUnavailable: 'Picks could not be loaded or saved. Try Refresh status.',
+    picksEmpty: 'No picks yet.', picksStatus_pending: 'Waiting for the next edition', picksStatus_used: 'Published {date}',
+    picksStatus_expired: 'Expired (not used within 48 hours)', picksHeadlineOnly: 'Headline only',
+    picksDelete: 'Delete', picksDeleteConfirm: 'Delete this pick? It will not appear in the briefing.'
+  });
+  Object.assign(TEXT.zh, {
+    picksEyebrow: '编辑推荐', picksTitle: '把一条新闻加进下一期',
+    picksCopy: '贴上你看到的新闻链接，系统会先读取网页自己的标题和摘要给你确认；你写的推荐语会标注为编辑推荐。每条推荐只进入下一期日报一次（每期最多 5 条），48 小时内没刊出就自动过期。保存不会发送邮件。',
+    picksUrl: '新闻链接（https）', picksRead: '读取网页', picksReading: '正在读取…',
+    picksTitleLabel: '标题（网页读不到，请填写原文标题）',
+    picksNoteZh: '推荐理由，中文（编辑推荐语，可不填）', picksNoteEn: '推荐理由，英文（编辑推荐语，可不填）',
+    picksNoteHelp: '推荐语只出现在对应语言的版本里。',
+    picksAdd: '加入下一期', picksAdding: '正在加入…', picksListLabel: '编辑推荐列表',
+    picksPreviewOk: '网页上读到的内容（日报中原样照录）：',
+    picksPreviewUnreadable: '读不到这个网页（{reason}）。请填写原文标题，日报里这一条只显示标题和链接。',
+    picksReason_page_blocked: '网站拦截了程序访问', picksReason_page_unreachable: '没有响应',
+    picksReason_no_title: '找不到标题', picksReason_not_a_web_page: '不是网页',
+    picksInvalidUrl: '请填写公开的 https 链接。', picksNeedRead: '请先读取网页。',
+    picksTitleRequired: '请填写标题。', picksDuplicate: '这个链接已经在等待下一期。',
+    picksAdded: '已加入，会出现在下一期。', picksDeleted: '已删除。',
+    picksConflict: '另一个会话改过推荐列表，已重新加载，请再试一次。',
+    picksUnavailable: '无法加载或保存推荐，请点“刷新状态”。',
+    picksEmpty: '还没有推荐。', picksStatus_pending: '等待下一期刊出', picksStatus_used: '已于 {date} 刊出',
+    picksStatus_expired: '已过期（48 小时内未刊出）', picksHeadlineOnly: '仅标题',
+    picksDelete: '删除', picksDeleteConfirm: '删除这条推荐？删除后不会出现在日报里。'
+  });
+  Object.assign(TEXT.en, {
     calendarLink: 'Calendar', calendarPageTitle: 'Lévy Quant — Key dates calendar',
     calendarDescription: 'Key dates for U.S. markets: Fed decisions, jobs, inflation, GDP, filing deadlines and company events, ranked by whether they can move the whole market.',
     calendarEyebrow: 'KEY DATES', calendarHeading: 'Market calendar',
@@ -374,6 +416,11 @@
     calendarSource: 'Source', calendarEt: 'ET', calendarDayEvents: '{count} key dates',
     calendarFootnote: 'Dates come from official schedules (Federal Reserve, BLS, BEA, SEC filing rules) and company announcements; tentative dates are estimates. Rankings, “why it matters” and notes are Lévy Quant editorial views, not investment advice.',
     calendarJsonLink: 'Machine-readable calendar (JSON)',
+    calendarSearchLabel: 'Search key dates', calendarJump: 'Go to date', calendarQuery: 'Search',
+    calendarQueryPlaceholder: 'CPI, FOMC, NVDA…', calendarFrom: 'From', calendarTo: 'To',
+    calendarCategory: 'Category', calendarImportance: 'Importance', calendarAllCategories: 'All categories',
+    calendarAllLevels: 'All levels', calendarLevel1: 'Only market-moving', calendarLevel2: 'Market-moving and secondary',
+    calendarClear: 'Clear', calendarResults: '{count} matching dates', calendarNoResults: 'No key dates match.',
     calShort_fomc: 'FOMC', calShort_cpi: 'CPI', calShort_nfp: 'Jobs', calShort_pce: 'PCE', calShort_gdp: 'GDP',
     calShort_ppi: 'PPI', calShort_jolts: 'JOLTS', calShort_funding: 'Funding', calShort_lockup: 'Lock-up', calShort_earnings: 'results'
   });
@@ -393,6 +440,11 @@
     calendarSource: '来源', calendarEt: '纽约时间', calendarDayEvents: '{count} 个关键日期',
     calendarFootnote: '日期来自官方日程（美联储、BLS、BEA、SEC 提交规则）和公司公告；待定日期为估算。排序、“为什么重要”和看点都是 Lévy Quant 的编辑观点，不构成投资建议。',
     calendarJsonLink: '机读日历文件（JSON）',
+    calendarSearchLabel: '检索关键日期', calendarJump: '跳到日期', calendarQuery: '搜索',
+    calendarQueryPlaceholder: 'CPI、议息、NVDA…', calendarFrom: '开始日期', calendarTo: '结束日期',
+    calendarCategory: '分类', calendarImportance: '重要度', calendarAllCategories: '全部分类',
+    calendarAllLevels: '全部', calendarLevel1: '只看可能改变大盘方向的', calendarLevel2: '第一档和次一级',
+    calendarClear: '清除', calendarResults: '共 {count} 个符合的日期', calendarNoResults: '没有符合条件的关键日期。',
     calShort_fomc: '议息', calShort_cpi: 'CPI', calShort_nfp: '非农', calShort_pce: 'PCE', calShort_gdp: 'GDP',
     calShort_ppi: 'PPI', calShort_jolts: '职位空缺', calShort_funding: '拨款到期', calShort_lockup: '解禁', calShort_earnings: '财报'
   });
@@ -863,6 +915,7 @@
       if (path === '/api/admin/subscribers' && ['invalid_request', 'invalid_subscriber_csv', 'subscriber_status_conflict', 'subscriber_capacity', 'subscriber_not_found'].includes(data?.error)) {
         failure.subscriberCode = data.error;
       }
+      if (path === '/api/admin/editor-picks' && typeof data?.error === 'string') failure.pickCode = data.error;
       throw failure;
     }
     return data;
@@ -931,6 +984,7 @@
       renderDeliveryReport();
       renderMoomooSettings();
       renderKeyDates();
+      renderPicks();
       renderEmailLogin();
     } else {
       renderPublicState();
@@ -1249,7 +1303,59 @@
     }
   }
   // --- Public key-dates calendar (/calendar), reading /api/calendar.json ---
-  const calendarState = {data: null, status: 'loading', month: '', selected: ''};
+  const calendarState = {data: null, status: 'loading', month: '', selected: '',
+    query: '', from: '', to: '', category: 'all', importance: 'all'};
+  function calendarFiltered() {
+    const state = calendarState;
+    return calendarEvents().filter(row => (state.category === 'all' || row.category === state.category) &&
+      (state.importance === 'all' || row.importance <= Number(state.importance)));
+  }
+  function calendarSearchActive() {
+    const s = calendarState;
+    return !!(s.query.trim() || s.from || s.to || s.category !== 'all' || s.importance !== 'all');
+  }
+  function calendarMatches() {
+    const s = calendarState;
+    const needle = s.query.trim().toLowerCase();
+    return calendarFiltered().filter(row => {
+      if (s.from && row.date < s.from) return false;
+      if (s.to && row.date > s.to) return false;
+      if (!needle) return true;
+      const haystack = [row.title_en, row.title_zh, (row.tickers || []).join(' '), row.note_en, row.note_zh,
+        TEXT.en['keyCategory_' + row.category], TEXT.zh['keyCategory_' + row.category],
+        TEXT.en['calShort_' + row.category], TEXT.zh['calShort_' + row.category], row.source_name]
+        .filter(value => typeof value === 'string').join(' ').toLowerCase();
+      return needle.split(/\s+/).every(part => haystack.includes(part));
+    }).sort((a, b) => a.date.localeCompare(b.date) || a.importance - b.importance);
+  }
+  function renderCalendarResults() {
+    const panel = $('calendar-results');
+    if (!panel) return;
+    panel.hidden = !calendarSearchActive() || calendarState.status !== 'ready';
+    if (panel.hidden) return;
+    const matches = calendarMatches();
+    const byDate = new Map();
+    for (const row of matches) { if (!byDate.has(row.date)) byDate.set(row.date, []); byDate.get(row.date).push(row); }
+    $('calendar-results-heading').textContent = byDate.size ? t('calendarResults', {count: byDate.size}) : t('calendarNoResults');
+    $('calendar-results-list').replaceChildren(...[...byDate.entries()].slice(0, 120).map(([day, rows]) => {
+      const li = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'calendar-result';
+      const when = document.createElement('span'); when.className = 'calendar-result-date'; when.textContent = calendarDayLabel(day);
+      const what = document.createElement('span'); what.className = 'calendar-result-events';
+      for (const row of rows) {
+        const chip = document.createElement('span'); chip.className = 'cal-chip cal-i' + row.importance;
+        chip.textContent = keyDateTitle(row); what.append(chip);
+      }
+      button.append(when, what);
+      button.addEventListener('click', () => {
+        calendarState.month = day.slice(0, 7); calendarState.selected = day; renderCalendar();
+        $('calendar-day-heading').focus();
+      });
+      li.append(button);
+      return li;
+    }));
+  }
   function newYorkToday() {
     return new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York'}).format(new Date());
   }
@@ -1299,8 +1405,14 @@
     const note = (notes[state.month] || {})[language === 'zh' ? 'zh' : 'en'] || '';
     $('calendar-month-note').hidden = !note;
     $('calendar-month-note-text').textContent = note;
+    const category = $('calendar-category');
+    if (category) {
+      const options = [['all', t('calendarAllCategories')], ...KEY_DATE_CATEGORIES.map(key => [key, t('keyCategory_' + key)])];
+      category.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
+      category.value = state.category;
+    }
     const byDay = new Map();
-    for (const row of calendarEvents()) {
+    for (const row of calendarFiltered()) {
       if (!row.date.startsWith(state.month + '-')) continue;
       if (!byDay.has(row.date)) byDay.set(row.date, []);
       byDay.get(row.date).push(row);
@@ -1341,13 +1453,14 @@
     if (cells.length) { while (cells.length < 7) { const td = document.createElement('td'); td.className = 'cal-empty'; cells.push(td); } pushRow(); }
     $('calendar-body').replaceChildren(...rows);
     renderCalendarDay();
+    renderCalendarResults();
   }
   function renderCalendarDay() {
     const state = calendarState;
     $('calendar-day-heading').textContent = state.selected ? calendarDayLabel(state.selected) : '';
     const list = $('calendar-day-list');
     const editorial = state.data && state.data.editorial && state.data.editorial.by_category || {};
-    const events = calendarEvents().filter(row => row.date === state.selected)
+    const events = calendarFiltered().filter(row => row.date === state.selected)
       .sort((a, b) => a.importance - b.importance || (a.time || '99:99').localeCompare(b.time || '99:99'));
     if (!events.length) {
       const li = document.createElement('li'); li.className = 'muted';
@@ -1399,6 +1512,27 @@
     $('calendar-prev').addEventListener('click', () => { calendarState.month = shiftMonth(calendarState.month, -1); renderCalendar(); });
     $('calendar-next').addEventListener('click', () => { calendarState.month = shiftMonth(calendarState.month, 1); renderCalendar(); });
     $('calendar-today').addEventListener('click', () => { calendarState.month = today.slice(0, 7); calendarState.selected = today; renderCalendar(); });
+    $('calendar-jump').addEventListener('change', event => {
+      const value = event.target.value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
+      calendarState.month = value.slice(0, 7); calendarState.selected = value; renderCalendar();
+      $('calendar-day-heading').focus();
+    });
+    $('calendar-search').addEventListener('submit', event => event.preventDefault());
+    $('calendar-query').addEventListener('input', event => { calendarState.query = event.target.value.slice(0, 80); renderCalendarResults(); });
+    for (const [id, key] of [['calendar-from', 'from'], ['calendar-to', 'to']]) {
+      $(id).addEventListener('change', event => {
+        calendarState[key] = /^\d{4}-\d{2}-\d{2}$/.test(event.target.value) ? event.target.value : ''; renderCalendarResults();
+      });
+    }
+    $('calendar-category').addEventListener('change', event => { calendarState.category = event.target.value || 'all'; renderCalendar(); });
+    $('calendar-importance').addEventListener('change', event => { calendarState.importance = event.target.value || 'all'; renderCalendar(); });
+    $('calendar-clear').addEventListener('click', () => {
+      Object.assign(calendarState, {query: '', from: '', to: '', category: 'all', importance: 'all'});
+      for (const id of ['calendar-query', 'calendar-from', 'calendar-to', 'calendar-jump']) $(id).value = '';
+      $('calendar-importance').value = 'all';
+      renderCalendar();
+    });
     renderCalendar();
     try {
       const data = await api('/api/calendar.json');
@@ -1737,6 +1871,10 @@
     keyDates = emptyKeyDates();
     resetKeyDateForm();
     renderKeyDates();
+    picksSequence += 1;
+    picks = emptyPicks();
+    for (const id of ['pick-url', 'pick-title', 'pick-note-zh', 'pick-note-en']) if ($(id)) $(id).value = '';
+    renderPicks();
     $('admin-token').value = '';
     setAdminScreen('login');
     $('admin-session-retry').hidden = true;
@@ -2478,6 +2616,144 @@
     }
     if (generation === adminGeneration && state === moomooSettings) renderMoomooSettings();
   }
+  // --- Editor's picks (admin) ---
+  function emptyPicks() {
+    return {status: 'idle', revision: null, picks: [], busy: false, preview: null, statusKey: '', error: false, values: {}};
+  }
+  let picks = emptyPicks();
+  let picksSequence = 0;
+  function picksResponse(value) {
+    if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0 || !Array.isArray(value.picks)) throw errorFor('picksUnavailable');
+    return {revision: value.revision, picks: value.picks.filter(row => row && typeof row.id === 'string' && typeof row.url === 'string')};
+  }
+  function setPickStatus(key, error = false, values = {}) { picks.statusKey = key; picks.error = error; picks.values = values; }
+  function renderPicks() {
+    const list = $('picks-list');
+    if (!list) return;
+    const state = picks, signedIn = hasAdminSession();
+    const url = $('pick-url').value.trim();
+    const preview = state.preview && state.preview.url === url ? state.preview : null;
+    $('pick-read-button').disabled = !signedIn || state.busy || !/^https:\/\/\S+$/.test(url);
+    $('pick-read-button').textContent = t(state.busy === 'reading' ? 'picksReading' : 'picksRead');
+    $('pick-preview').hidden = !preview || preview.status !== 'ok';
+    $('pick-title-field').hidden = !preview || preview.status !== 'unreadable';
+    if (preview && preview.status === 'ok') {
+      $('pick-preview-label').textContent = t('picksPreviewOk');
+      $('pick-preview-title').textContent = preview.page.title || '';
+      $('pick-preview-description').textContent = preview.page.description || '';
+      $('pick-preview-site').textContent = preview.page.site_name || '';
+    }
+    const needsTitle = preview && preview.status === 'unreadable';
+    $('pick-add-button').disabled = !signedIn || !!state.busy || state.revision === null || !preview ||
+      (needsTitle && !$('pick-title').value.trim());
+    $('pick-add-button').textContent = t(state.busy === 'adding' ? 'picksAdding' : 'picksAdd');
+    for (const id of ['pick-url', 'pick-note-zh', 'pick-note-en', 'pick-title']) $(id).disabled = !signedIn || !!state.busy;
+    const status = $('pick-status');
+    status.textContent = signedIn && state.statusKey ? t(state.statusKey, state.values) : '';
+    status.classList.toggle('error', state.error);
+    status.classList.toggle('success', !state.error && !!state.statusKey && !['picksReading', 'picksAdding'].includes(state.statusKey));
+    if (!signedIn || state.revision === null) { list.replaceChildren(); return; }
+    if (!state.picks.length) {
+      const li = document.createElement('li'); li.className = 'small muted'; li.textContent = t('picksEmpty');
+      list.replaceChildren(li); return;
+    }
+    list.replaceChildren(...state.picks.map(row => {
+      const li = document.createElement('li');
+      li.className = 'pick-row pick-' + row.status;
+      const link = document.createElement('a');
+      link.href = row.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.className = 'pick-row-title';
+      link.textContent = row.title || row.url;
+      const meta = document.createElement('p');
+      meta.className = 'small muted';
+      meta.textContent = [row.site_name, row.scope === 'editor_title' ? t('picksHeadlineOnly') : '',
+        t('picksStatus_' + row.status, {date: row.used_on || ''})].filter(Boolean).join(' · ');
+      li.append(link, meta);
+      const note = [row.note_zh, row.note_en].filter(Boolean).join(' / ');
+      if (note) { const p = document.createElement('p'); p.className = 'small pick-row-note'; p.textContent = note; li.append(p); }
+      if (row.status !== 'used') {
+        const remove = document.createElement('button');
+        remove.type = 'button'; remove.className = 'button secondary small-button'; remove.textContent = t('picksDelete');
+        remove.disabled = !!state.busy;
+        remove.addEventListener('click', () => deletePick(row));
+        li.append(remove);
+      }
+      return li;
+    }));
+  }
+  async function loadPicks() {
+    if (!hasAdminSession()) return;
+    const generation = adminGeneration, sequence = ++picksSequence, state = picks;
+    try {
+      const result = picksResponse(await api('/api/admin/editor-picks', {admin: true}));
+      if (generation !== adminGeneration || sequence !== picksSequence || state !== picks) return;
+      Object.assign(state, result);
+    } catch (error) {
+      if (error.stale || generation !== adminGeneration || state !== picks) return;
+      setPickStatus('picksUnavailable', true);
+    }
+    renderPicks();
+  }
+  async function readPickPage() {
+    const url = $('pick-url').value.trim();
+    if (!hasAdminSession() || picks.busy || !/^https:\/\/\S+$/.test(url)) { setPickStatus('picksInvalidUrl', true); renderPicks(); return; }
+    const generation = adminGeneration, state = picks;
+    state.busy = 'reading'; setPickStatus('picksReading'); renderPicks();
+    try {
+      const result = await api('/api/admin/editor-picks/preview', {method: 'POST', admin: true, body: {url}});
+      if (generation !== adminGeneration || state !== picks) return;
+      if (result.status === 'ok' && result.page && typeof result.page.title === 'string') {
+        state.preview = {url, status: 'ok', page: result.page}; setPickStatus('');
+      } else {
+        state.preview = {url, status: 'unreadable'};
+        const reason = TEXT.en['picksReason_' + result.reason] ? t('picksReason_' + result.reason) : t('picksReason_page_unreachable');
+        setPickStatus('picksPreviewUnreadable', true, {reason});
+      }
+    } catch (error) {
+      if (error.stale || generation !== adminGeneration || state !== picks) return;
+      state.preview = null; setPickStatus(error.status === 400 ? 'picksInvalidUrl' : 'picksUnavailable', true);
+    } finally {
+      if (generation === adminGeneration && state === picks) { state.busy = false; renderPicks(); }
+    }
+  }
+  async function savePickChange(change, successKey) {
+    const state = picks;
+    if (!hasAdminSession() || state.busy || state.revision === null) return false;
+    const generation = adminGeneration;
+    state.busy = 'adding'; if (change.action === 'add') setPickStatus('picksAdding'); renderPicks();
+    let saved = false;
+    try {
+      const result = picksResponse(await api('/api/admin/editor-picks', {method: 'POST', admin: true, body: {revision: state.revision, change}}));
+      if (generation !== adminGeneration || state !== picks) return false;
+      Object.assign(state, result); setPickStatus(successKey); saved = true;
+    } catch (error) {
+      if (error.stale || generation !== adminGeneration || state !== picks) return false;
+      const code = error.pickCode;
+      setPickStatus(error.status === 409 ? 'picksConflict' : code === 'duplicate_pick' ? 'picksDuplicate' :
+        code === 'title_required' ? 'picksTitleRequired' : error.status === 400 ? 'picksInvalidUrl' : 'picksUnavailable', true);
+      if (error.status === 409) { state.busy = false; await loadPicks(); }
+    } finally {
+      if (generation === adminGeneration && state === picks) { state.busy = false; renderPicks(); }
+    }
+    return saved;
+  }
+  async function submitPick() {
+    const url = $('pick-url').value.trim();
+    const preview = picks.preview && picks.preview.url === url ? picks.preview : null;
+    if (!preview) { setPickStatus('picksNeedRead', true); renderPicks(); return; }
+    const change = {action: 'add', url, note_zh: $('pick-note-zh').value, note_en: $('pick-note-en').value};
+    if (preview.status === 'unreadable') {
+      change.title = $('pick-title').value.trim();
+      if (!change.title) { setPickStatus('picksTitleRequired', true); renderPicks(); return; }
+    }
+    if (await savePickChange(change, 'picksAdded')) {
+      for (const id of ['pick-url', 'pick-title', 'pick-note-zh', 'pick-note-en']) $(id).value = '';
+      picks.preview = null; renderPicks();
+    }
+  }
+  async function deletePick(row) {
+    if (!window.confirm(t('picksDeleteConfirm'))) return;
+    await savePickChange({action: 'delete', id: row.id}, 'picksDeleted');
+  }
   function emptyKeyDates() {
     return {status: 'idle', revision: null, events: [], monthNotes: {}, gaps: [], editing: null, busy: false,
       formStatus: '', formError: false, monthStatus: '', monthError: false};
@@ -2752,6 +3028,7 @@
     loadDeliveryReport();
     loadMoomooSettings();
     loadKeyDates();
+    loadPicks();
     await Promise.all([status, subscribers]);
   }
   async function pollPreview(attempt = 0) {
@@ -2859,6 +3136,13 @@
     });
     $('moomoo-refresh-button').addEventListener('click', () => loadMoomooSettings({replaceDraft: true}));
     $('key-date-form').addEventListener('submit', event => { event.preventDefault(); submitKeyDate(); });
+    $('pick-form').addEventListener('submit', event => { event.preventDefault(); submitPick(); });
+    $('pick-read-button').addEventListener('click', readPickPage);
+    $('pick-url').addEventListener('input', () => { if (!picks.busy) { setPickStatus(''); renderPicks(); } });
+    $('pick-url').addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); readPickPage(); }
+    });
+    $('pick-title').addEventListener('input', renderPicks);
     $('key-date-cancel-button').addEventListener('click', () => {
       resetKeyDateForm(); keyDates.formStatus = ''; renderKeyDates();
     });

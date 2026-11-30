@@ -503,6 +503,38 @@ class InputAndPipelineTests(unittest.TestCase):
         with self.assertRaises(daily.EditorError):
             daily.run(self.config, "preview", self.environment, self.root / "outputs-failed")
 
+    def test_editor_picks_appear_once_dedupe_collected_story_and_are_marked_used(self):
+        from levyquant import editor_picks
+        remote = TestStore(self.root / "remote")
+        page = {"url": ARTICLE["url"], "title": "Picked policy story", "description": "The page's own summary.",
+                "site_name": "Federal Reserve", "published_at": ""}
+        editor_picks.write_change(remote, {"action": "add", "url": ARTICLE["url"], "note_en": "Worth reading."}, 0,
+                                  now=datetime.now(timezone.utc), fetch=lambda url: page)
+        config = {**self.config, "editor_picks": True}
+        daily.run(config, "preview", self.environment, self.root / "outputs")
+        value = TestStore(self.root / "outputs/preview-state").load(PATH)
+        self.assertIn("EDITOR'S PICKS", value["text"])
+        self.assertIn("Editor's note: Worth reading.", value["text"])
+        self.assertEqual(len(value["editor_pick_ids"]), 1)
+        # The collected article with the same link never reached the editor; nothing else was available.
+        self.generate.assert_not_called()
+        self.assertIsNone(editor_picks.read_picks(remote)["picks"][0]["used_on"])  # previews never consume picks
+        daily._mark_picks_used(remote, value, "2026-11-25", datetime.now(timezone.utc))
+        self.assertEqual(editor_picks.read_picks(remote)["picks"][0]["used_on"], "2026-11-25")
+        daily.run(config, "preview", self.environment, self.root / "outputs-after")
+        self.assertNotIn("EDITOR'S PICKS", TestStore(self.root / "outputs-after/preview-state").load(PATH)["text"])
+        with self.assertRaises(daily.ConfigurationError):
+            daily.validate_config({**self.config, "editor_picks": "yes"})
+
+    def test_pick_translation_failure_keeps_original_wording(self):
+        items = [{"id": "pick-aaaaaaaaaaaa", "url": "https://example.com/a", "title": "Rates rise 25 bps",
+                  "description": "Summary.", "site_name": "Example", "scope": "page_meta", "note_en": "", "note_zh": ""}]
+        with patch("levyquant.daily.translate_texts", side_effect=daily.EditorError("x", error_code="translation_validation_failed")):
+            self.assertEqual(daily._translated_picks(items, self.config, self.environment), items)
+        with patch("levyquant.daily.translate_texts", return_value={"pick0.title": "利率上升 25 bps", "pick0.description": "摘要。"}):
+            result = daily._translated_picks(items, self.config, self.environment)
+        self.assertEqual((result[0]["title"], result[0]["description"]), ("利率上升 25 bps", "摘要。"))
+
     def test_key_dates_block_is_optional_and_never_blocks_the_edition(self):
         from levyquant import key_dates
         event = {"id": "nfp-2026-11-27", "date": "2026-11-27", "time": "08:30", "category": "nfp", "importance": 1,

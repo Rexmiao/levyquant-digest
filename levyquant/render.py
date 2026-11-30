@@ -408,6 +408,53 @@ def _render_key_dates(block: dict, language: str) -> tuple[list[str], list[str]]
     return html_parts, text_parts
 
 
+_PICK_LABELS = {
+    "en": {"heading": "EDITOR'S PICKS", "note": "Editor's note", "headline_only": "Headline only; open the original source for details.",
+           "footer": "Titles and summaries are quoted from each page as published; notes are Lévy Quant editorial views."},
+    "zh-CN": {"heading": "编辑推荐", "note": "编辑推荐语", "headline_only": "仅含标题；请打开原始来源了解详情。",
+              "footer": "标题和摘要照录自原网页（中文版为翻译）；推荐语为 Lévy Quant 编辑观点。"},
+}
+
+
+def _render_editor_picks(value: object, language: str) -> tuple[list[str], list[str]]:
+    """Operator-chosen links with the page's own text; no model-written content."""
+    rows = [row for row in _records(value) if _text(row.get("title")) and _safe_url(row.get("url"))]
+    if not rows:
+        return [], []
+    labels = _PICK_LABELS[language]
+    suffix = "zh" if language == "zh-CN" else "en"
+    html_parts = ['<tr data-digest-block="editor-picks"><td style="padding:25px 0 8px;border-bottom:1px solid #dadce0;">'
+                  '<h2 style="margin:0;font-size:16px;line-height:1.4;font-weight:700;letter-spacing:0.25px;">'
+                  f'{_html(labels["heading"])}</h2></td></tr><tr><td style="padding:4px 0 0;">']
+    text_parts = [labels["heading"], "-" * 36]
+    for row in rows:
+        url = _safe_url(row["url"])
+        title = _text(row.get("title"))
+        html_parts.append('<div style="margin:0;padding:11px 0;font-size:14px;line-height:1.6;">'
+                          f'<p style="margin:0 0 3px;font-weight:bold;"><a href="{escape(url, quote=True)}" target="_blank" '
+                          f'rel="noopener noreferrer" style="color:#202124;text-decoration:underline;">{_html(title)}</a></p>')
+        text_parts.append(f"- {title}")
+        description = _text(row.get("description"))
+        body = description if row.get("scope") == "page_meta" and description else (
+            labels["headline_only"] if row.get("scope") == "editor_title" else "")
+        if body:
+            html_parts.append(f'<p style="margin:0 0 4px;">{_html(body)}</p>')
+            text_parts.append(body)
+        note = _text(row.get(f"note_{suffix}"))
+        if note:
+            html_parts.append('<p style="margin:5px 0;padding-left:8px;border-left:2px solid #b07a12;color:#4b5563;">'
+                              f'<strong>{_html(labels["note"])}:</strong> {_html(note)}</p>')
+            text_parts.append(f'{labels["note"]}: {note}')
+        site = _text(row.get("site_name")) or urlsplit(url).hostname or ""
+        html_parts.append(f'<p style="margin:5px 0 0;color:#5f6368;font-size:12px;line-height:1.6;">'
+                          f'<a href="{escape(url, quote=True)}" target="_blank" rel="noopener noreferrer" '
+                          f'style="color:#1a73e8;text-decoration:underline;">{_html(site)}</a></p></div>')
+        text_parts.extend([f'{site} — {url}', ""])
+    html_parts.append(f'<p style="margin:6px 0 6px;color:#5f6368;font-size:11px;line-height:1.55;">{_html(labels["footer"])}</p></td></tr>')
+    text_parts.extend([labels["footer"], ""])
+    return html_parts, text_parts
+
+
 def _render_announcements(value: object, language: str) -> tuple[list[str], list[str]]:
     """Operator-written one-off notices (validated upstream); no model text."""
     rows = _records(value)
@@ -722,6 +769,9 @@ def _render_digest_body(digest: dict, articles: list[dict]) -> tuple[list[str], 
         dates_html, dates_text = _render_key_dates(key_block, language)
         html_parts.extend(dates_html)
         text_parts.extend(dates_text)
+    picks_html, picks_text = _render_editor_picks(digest.get("editor_picks"), language)
+    html_parts.extend(picks_html)
+    text_parts.extend(picks_text)
     coverage_html, coverage_text = _render_coverage_research(digest.get("coverage_research"), language)
     html_parts.extend(coverage_html)
     text_parts.extend(coverage_text)

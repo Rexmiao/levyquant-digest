@@ -77,6 +77,28 @@
           </form>
         </div>
       </section>
+      <section id="picks-panel" class="edition-card picks-card" aria-labelledby="picks-title">
+        <p class="eyebrow" data-i18n="picksEyebrow">EDITOR'S PICKS</p>
+        <h2 id="picks-title" data-i18n="picksTitle">Add a story to the next edition</h2>
+        <p class="muted" data-i18n="picksCopy">Paste a news link you found. The page's own title and summary are read and shown to you first; your note appears as an editor's note. Each pick goes into the next daily edition once (up to 5 per edition) and expires after 48 hours if unused. Saving sends no email.</p>
+        <form id="pick-form" class="pick-form" novalidate>
+          <label for="pick-url" data-i18n="picksUrl">News link (https)</label>
+          <div class="pick-url-row"><input id="pick-url" type="url" inputmode="url" maxlength="1000" autocomplete="off" spellcheck="false" placeholder="https://"><button id="pick-read-button" class="button secondary" type="button" data-i18n="picksRead" disabled>Read page</button></div>
+          <div id="pick-preview" class="pick-preview" hidden>
+            <p class="small muted" id="pick-preview-label"></p>
+            <p id="pick-preview-title" class="pick-preview-title"></p>
+            <p id="pick-preview-description" class="small"></p>
+            <p id="pick-preview-site" class="small muted"></p>
+          </div>
+          <div id="pick-title-field" hidden><label for="pick-title" data-i18n="picksTitleLabel">Headline (the page could not be read; enter its title)</label><input id="pick-title" type="text" maxlength="300" autocomplete="off"></div>
+          <label for="pick-note-zh" data-i18n="picksNoteZh">Why it matters, Chinese (editor's note, optional)</label><textarea id="pick-note-zh" rows="2" maxlength="400"></textarea>
+          <label for="pick-note-en" data-i18n="picksNoteEn">Why it matters, English (editor's note, optional)</label><textarea id="pick-note-en" rows="2" maxlength="400"></textarea>
+          <p class="small muted" data-i18n="picksNoteHelp">A note appears only in the edition whose language it is written in.</p>
+          <div class="source-settings-actions"><button id="pick-add-button" class="button primary" type="submit" data-i18n="picksAdd" disabled>Add to next edition</button></div>
+          <p id="pick-status" class="form-status" role="status" aria-live="polite"></p>
+        </form>
+        <ul id="picks-list" class="picks-list" aria-label="Editor's picks" data-i18n-aria-label="picksListLabel"></ul>
+      </section>
       <section id="key-dates-panel" class="edition-card key-dates-card" aria-labelledby="key-dates-title">
         <p class="eyebrow" data-i18n="keyDatesEyebrow">KEY DATES</p>
         <h2 id="key-dates-title" data-i18n="keyDatesTitle">Key dates calendar</h2>

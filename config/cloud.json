@@ -7,6 +7,7 @@
   "coverage_research": true,
   "key_dates": true,
   "key_dates_full_in_preview": true,
+  "editor_picks": true,
   "preserve_original_chinese_titles": true,
   "timezone": "America/New_York",
   "target_trigger_time": "07:00",
