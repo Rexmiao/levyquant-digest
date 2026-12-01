@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import time
 import unicodedata
 from urllib import error, request
@@ -781,7 +782,9 @@ def translate_digest(digest: dict, *, api_key: str, model: str,
 
     Only keyed visible strings enter the provider payload. One clean corrective
     request is allowed; rejected model output is never sent back to the provider.
-    A failure cannot prune, reorder or silently return an English-only draft.
+    A failure cannot prune, reorder or silently return an English-only draft;
+    only a few texts per chunk that still fail after the corrective request keep
+    their validated English source (see _keep_source_limit).
     """
     def invalid_input():
         raise EditorError("A validated English digest is required for translation.", error_code="translation_invalid_input")
@@ -846,7 +849,8 @@ def translate_digest(digest: dict, *, api_key: str, model: str,
     for start in range(0, len(targets), TRANSLATION_CHUNK_SIZE):
         chunk = targets[start:start + TRANSLATION_CHUNK_SIZE]
         accepted.extend(_translate_chunk(chunk, api_key=api_key, model=model,
-                                         max_output_tokens=max_output_tokens, timeout=timeout))
+                                         max_output_tokens=max_output_tokens, timeout=timeout,
+                                         keep_source_limit=_keep_source_limit(len(chunk))))
     for text, (_, _, destination, field, suffix) in zip(accepted, targets):
         destination[field] = text.strip() + suffix
     return translated
@@ -879,6 +883,15 @@ def translate_texts(texts: dict[str, str], *, api_key: str, model: str, max_outp
 
 TRANSLATION_CHUNK_SIZE = 30
 TRANSLATION_ATTEMPTS = 2
+
+
+def _keep_source_limit(chunk_size: int) -> int:
+    """How many texts per digest chunk may stay in English after both attempts.
+
+    About one in six (at least 2): one stubborn literal no longer stops the
+    edition, while a broadly broken translation still fails as before.
+    """
+    return max(2, chunk_size // 6)
 
 
 _MONTH_NUMBERS = {name: index for index, names in enumerate(
@@ -959,7 +972,8 @@ def _restore_digit_grouping(source: str, text: str) -> str:
     return text
 
 
-def _translate_chunk(chunk: list, *, api_key: str, model: str, max_output_tokens: int, timeout: float) -> list[str]:
+def _translate_chunk(chunk: list, *, api_key: str, model: str, max_output_tokens: int, timeout: float,
+                     keep_source_limit: int = 0) -> list[str]:
     keys = [key for key, *_ in chunk]
     schema = _translation_schema(keys)
     public = {"texts": {key: text for key, text, *_ in chunk}}
@@ -991,4 +1005,14 @@ def _translate_chunk(chunk: list, *, api_key: str, model: str, max_output_tokens
         if not failed:
             return [texts[key] for key in keys]
         correction = {"validation_code": failed[0][1], "keys": [key for key, _ in failed][:20]}
+        if attempt == TRANSLATION_ATTEMPTS - 1 and len(failed) <= keep_source_limit:
+            # A few texts still fail the literal checks: show their validated
+            # English source in the Chinese edition instead of stopping the issue.
+            # Rejected model text is never used.
+            sources = {key: source for key, source, *_ in chunk}
+            for key, _ in failed:
+                texts[key] = sources[key]
+            print("translation kept English source for " + ", ".join(f"{key}:{code}" for key, code in failed),
+                  file=sys.stderr)
+            return [texts[key] for key in keys]
     raise EditorError("Chinese translation failed validation; no partial draft was accepted.", error_code="translation_validation_failed")

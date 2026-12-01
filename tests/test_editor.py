@@ -474,6 +474,50 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(opened.call_count, 0)
 
 
+class TranslationFallbackTests(unittest.TestCase):
+    def digest(self, count):
+        items = [{"title": f"Item {n}", "summary": f"Revenue rose {n}.5% to $1{n} billion.",
+                  "analysis": "Further testing remains necessary.", "source_ids": ["s"],
+                  "evidence": [], "event_time": None} for n in range(count)]
+        return {"language": "en", "title": "Lévy Quant Morning Briefing", "edition": "Morning Edition",
+                "date": "2026-12-01", "cutoff": "2026-12-01T05:00:00Z", "mode": "live",
+                "sections": [{"id": "quant_research", "title": "QUANT RESEARCH", "items": items}], "coverage_warnings": []}
+
+    def responder(self, bad_keys):
+        def answer(payload, *args):
+            texts = json.loads(payload["contents"][0]["parts"][0]["text"])["texts"]
+            out = {}
+            for key, text in texts.items():
+                if key in bad_keys:
+                    out[key] = "收入大增。"  # drops every figure
+                elif key.endswith(".title"):
+                    out[key] = "条目" + text.split()[-1]
+                elif key.endswith(".summary"):
+                    out[key] = "收入" + text[len("Revenue rose "):]
+                else:
+                    out[key] = "仍需进一步测试。"
+            return json.dumps({"translations": out}, ensure_ascii=False)
+        return answer
+
+    def test_a_few_stubborn_texts_keep_their_english_source(self):
+        digest = self.digest(4)
+        with patch("levyquant.editor._request_model", side_effect=self.responder({"s0.i1.summary"})) as call:
+            result = translate_digest(digest, api_key="k", model=DEFAULT_MODEL, max_output_tokens=4096)
+        self.assertEqual(call.call_count, 2)
+        items = result["sections"][0]["items"]
+        self.assertEqual(items[1]["summary"], "Revenue rose 1.5% to $11 billion.")
+        self.assertNotIn("收入大增", json.dumps(result, ensure_ascii=False))
+        self.assertTrue(items[0]["summary"].startswith("收入"))
+
+    def test_many_failures_still_stop_the_translation(self):
+        digest = self.digest(6)
+        bad = {f"s0.i{n}.summary" for n in range(4)}  # 18 texts allow at most 3
+        with patch("levyquant.editor._request_model", side_effect=self.responder(bad)):
+            with self.assertRaises(EditorError) as caught:
+                translate_digest(digest, api_key="k", model=DEFAULT_MODEL, max_output_tokens=4096)
+        self.assertEqual(caught.exception.error_code, "translation_validation_failed")
+
+
 class TranslationTests(unittest.TestCase):
     def setUp(self):
         self.key = "offline-translation-key"
@@ -486,6 +530,11 @@ class TranslationTests(unittest.TestCase):
                 "event_time": None}]}], "coverage_warnings": ["Feed excerpts only."]}
         self.words = {"Method comparison": "方法比较", "Researchers use 120 observations.": "研究人员使用120个观测值。",
                       "Further testing remains necessary.": "仍需进一步测试。", "Feed excerpts only.": "仅使用来源摘要。"}
+        # The literal checks below test strict rejection; the per-text English
+        # fallback has its own tests in TranslationFallbackTests.
+        strict = patch("levyquant.editor._keep_source_limit", return_value=0)
+        strict.start()
+        self.addCleanup(strict.stop)
 
     def object_for(self, payload):
         context = json.loads(payload["contents"][0]["parts"][0]["text"])
