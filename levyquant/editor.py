@@ -1,7 +1,8 @@
-"""Bounded Gemini REST editing and provenance checks, using the standard library.
+"""Bounded Gemini REST editing and provenance checks, with an optional Claude fallback.
 
-Credentials belong in GEMINI_API_KEY, never URLs or project configuration.
-The validator checks supplied evidence; it does not independently fact-check it.
+Credentials belong in GEMINI_API_KEY (and ANTHROPIC_API_KEY for the fallback),
+never URLs or project configuration. The validator checks supplied evidence; it
+does not independently fact-check it. Fallback output passes the same checks.
 """
 
 from __future__ import annotations
@@ -23,6 +24,15 @@ from .render import _safe_url, format_new_york_time
 
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
+# Paid fallback, used only when a Gemini request fails and the runner has set
+# FALLBACK_API_KEY (from ANTHROPIC_API_KEY). Empty key: no fallback, as before.
+FALLBACK_MODEL = "claude-haiku-5-5"
+FALLBACK_API_KEY = ""
+# After Gemini rejects the key or project (HTTP 400/401/403), the quota (HTTP 429)
+# or times out, and the fallback then succeeds, skip Gemini for this long.
+GEMINI_PAUSE_SECONDS = 1800
+_GEMINI_PAUSE_STATUSES = (400, 401, 403, 429)
+_gemini_paused_until: float | None = None
 MAX_OUTPUT_TOKENS = 16384
 MAX_RESPONSE_BYTES = 2_000_000
 MAX_REQUEST_BYTES = 750_000
@@ -577,10 +587,160 @@ def _pace_requests() -> None:
 
 
 def _request_model(payload: dict, api_key: str, model: str, timeout: float) -> str:
+    """Send one Gemini-format request; on a Gemini failure, use the Claude fallback.
+
+    The fallback runs only when FALLBACK_API_KEY is set. Its output is returned
+    to the same callers and passes exactly the same validation as Gemini's.
+    """
+    global _gemini_paused_until
     encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
     if len(encoded) > MAX_REQUEST_BYTES:
         raise EditorError("Editorial request exceeds the configured input size cap.", error_code="request_too_large")
     _pace_requests()
+    fallback_key = FALLBACK_API_KEY if isinstance(FALLBACK_API_KEY, str) else ""
+    fallback_ready = bool(fallback_key.strip()) and not any(char.isspace() for char in fallback_key)
+    paused = (fallback_ready and _gemini_paused_until is not None
+              and time.monotonic() < _gemini_paused_until)
+    gemini_error = None
+    if not paused:
+        try:
+            return _request_gemini(encoded, api_key, model, timeout)
+        except EditorError as exc:
+            if not fallback_ready:
+                raise
+            gemini_error = exc
+            print(f"editor: Gemini failed ({_error_label(exc)}); using fallback {FALLBACK_MODEL}", file=sys.stderr)
+    try:
+        output = _request_claude(payload, fallback_key, FALLBACK_MODEL, timeout)
+    except EditorError as claude_error:
+        print(f"editor: fallback failed ({_error_label(claude_error)})", file=sys.stderr)
+        if gemini_error is not None:
+            # Callers decide retries from Gemini's error, exactly as without a fallback.
+            raise gemini_error from None
+        # Gemini was skipped by a pause but the fallback is failing: try Gemini again.
+        _gemini_paused_until = None
+        return _request_gemini(encoded, api_key, model, timeout)
+    # Pause Gemini only once the fallback is known to work, and only for failures
+    # that would repeat (rejected key or project, quota, timeouts): a short 5xx does not.
+    if gemini_error is not None and (gemini_error.http_status in _GEMINI_PAUSE_STATUSES
+                                     or gemini_error.error_code == "model_network_error"):
+        _gemini_paused_until = time.monotonic() + GEMINI_PAUSE_SECONDS
+    return output
+
+
+def _error_label(exc: EditorError) -> str:
+    return str(exc.error_code) + (f", HTTP {exc.http_status}" if exc.http_status else "")
+
+
+_CLAUDE_UNSUPPORTED_SCHEMA_KEYS = frozenset((
+    "$schema", "minLength", "maxLength", "pattern", "minimum", "maximum", "exclusiveMinimum",
+    "exclusiveMaximum", "multipleOf", "minItems", "maxItems", "uniqueItems", "minProperties",
+    "maxProperties", "title", "default", "examples"))
+_CLAUDE_FORMATS = frozenset(("date-time", "time", "date", "duration", "email", "hostname", "uri",
+                             "ipv4", "ipv6", "uuid"))
+
+
+def _claude_schema(schema):
+    """Copy a JSON schema into the subset Claude structured outputs accept.
+
+    Size and pattern limits are dropped here only; validate_editor and
+    _schema_check still enforce the full rules on every response.
+    """
+    if isinstance(schema, list):
+        return [_claude_schema(value) for value in schema]
+    if not isinstance(schema, dict):
+        return schema
+    result = {}
+    for key, value in schema.items():
+        if key in _CLAUDE_UNSUPPORTED_SCHEMA_KEYS:
+            continue
+        if key == "format" and value not in _CLAUDE_FORMATS:
+            continue
+        if key in ("properties", "$defs", "definitions") and isinstance(value, dict):
+            result[key] = {name: _claude_schema(sub) for name, sub in value.items()}
+        elif key == "oneOf":
+            result["anyOf"] = _claude_schema(value)
+        elif key in ("items", "anyOf", "allOf"):
+            result[key] = _claude_schema(value)
+        else:
+            result[key] = deepcopy(value)
+    if result.get("type") == "object" or "properties" in result:
+        result["additionalProperties"] = False
+    return result
+
+
+_ANTHROPIC_CLIENT = None  # test injection point: a factory(api_key, timeout) -> client
+
+
+def _anthropic_client(api_key: str, timeout: float):
+    if _ANTHROPIC_CLIENT is not None:
+        return _ANTHROPIC_CLIENT(api_key, timeout)
+    try:
+        import anthropic
+    except ImportError:
+        raise EditorError("Claude fallback is configured but the anthropic package is missing.",
+                          error_code="model_network_error") from None
+    # The key is passed explicitly, so no other local credential is picked up.
+    # No SDK retries: callers already retry, and a resent timeout would double the wait.
+    return anthropic.Anthropic(api_key=api_key, timeout=timeout, max_retries=0)
+
+
+def _request_claude(payload: dict, api_key: str, model: str, timeout: float) -> str:
+    """Translate a Gemini-format payload into one Claude Messages request."""
+    if not isinstance(model, str) or not re.fullmatch(r"claude-[a-z0-9-]+", model):
+        raise EditorError("Invalid fallback model identifier.", error_code="invalid_model")
+    system_parts = payload.get("systemInstruction", {}).get("parts", [])
+    system = "\n".join(part["text"] for part in system_parts if isinstance(part, dict) and isinstance(part.get("text"), str))
+    messages = []
+    for turn in payload.get("contents", []):
+        text = "".join(part["text"] for part in turn.get("parts", [])
+                       if isinstance(part, dict) and isinstance(part.get("text"), str))
+        messages.append({"role": "assistant" if turn.get("role") == "model" else "user", "content": text})
+    config = payload.get("generationConfig", {})
+    schema = config.get("responseJsonSchema")
+    request_args = {"model": model, "max_tokens": int(config.get("maxOutputTokens", 8192)),
+                    "system": system, "messages": messages,
+                    # Same job as flash-lite: no extended thinking, so the whole
+                    # token cap goes to the answer and the cost stays small.
+                    "thinking": {"type": "disabled"}}
+    if isinstance(schema, dict):
+        request_args["output_config"] = {"format": {"type": "json_schema", "schema": _claude_schema(schema)}}
+    client = _anthropic_client(api_key, timeout)
+    try:
+        import anthropic
+        api_status_error, api_connection_error = anthropic.APIStatusError, anthropic.APIConnectionError
+    except ImportError:
+        api_status_error = api_connection_error = ()
+    try:
+        response = client.messages.create(**request_args)
+    except EditorError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - provider details never enter logs
+        status = getattr(exc, "status_code", None)
+        if (api_status_error and isinstance(exc, api_status_error)) or type(status) is int:
+            raise EditorError(f"Claude fallback request failed (HTTP {status}).",
+                              error_code="model_http_error",
+                              http_status=status if type(status) is int else None) from None
+        if api_connection_error and isinstance(exc, api_connection_error):
+            raise EditorError("Claude fallback network request failed.", error_code="model_network_error") from None
+        raise EditorError("Claude fallback request failed.", error_code="model_network_error") from None
+    stop_reason = getattr(response, "stop_reason", None)
+    if stop_reason == "refusal":
+        raise EditorError("Claude fallback declined the request.", error_code="no_usable_candidate")
+    if stop_reason != "end_turn":
+        raise EditorError("Claude fallback did not finish normally; no partial draft will be used.",
+                          error_code="incomplete_generation")
+    blocks = getattr(response, "content", None) or []
+    output = "".join(block.text for block in blocks
+                     if getattr(block, "type", None) == "text" and isinstance(getattr(block, "text", None), str))
+    if len(output.encode("utf-8")) > MAX_RESPONSE_BYTES:
+        raise EditorError("Claude fallback response exceeded the configured size cap.", error_code="response_too_large")
+    if not output.strip():
+        raise EditorError("Claude fallback returned no editorial text.", error_code="empty_editorial_output")
+    return output
+
+
+def _request_gemini(encoded: bytes, api_key: str, model: str, timeout: float) -> str:
     endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     req = request.Request(endpoint, data=encoded, method="POST", headers={
         "Content-Type": "application/json", "x-goog-api-key": api_key,
@@ -591,10 +751,10 @@ def _request_model(payload: dict, api_key: str, model: str, timeout: float) -> s
     except error.HTTPError as exc:
         status = int(exc.code)
         exc.close()
-        raise EditorError(f"Gemini request failed (HTTP {status}); no fallback was used.",
+        raise EditorError(f"Gemini request failed (HTTP {status}).",
                           error_code="model_http_error", http_status=status) from None
     except (error.URLError, TimeoutError, OSError):
-        raise EditorError("Gemini network request failed; no fallback or HTTP retry was attempted.", error_code="model_network_error") from None
+        raise EditorError("Gemini network request failed.", error_code="model_network_error") from None
     if len(raw) > MAX_RESPONSE_BYTES:
         raise EditorError("Gemini response exceeded the configured size cap.", error_code="response_too_large")
     try:
@@ -627,7 +787,9 @@ def generate_editor(articles: list[dict], *, api_key: str | None = None,
     ``api_key`` is an injection point for callers that already read
     ``GEMINI_API_KEY``. It is never read from files or sent in the endpoint URL.
     The first HTTP 500/502/503/504 can use the remaining request after a two-second
-    delay. All other transport failures stop immediately. There is no paid fallback.
+    delay. All other transport failures stop immediately, unless the runner set
+    FALLBACK_API_KEY: then a failed Gemini request is sent once to the Claude
+    fallback instead (see _request_model), and its output is validated the same way.
     Once this shared budget is exhausted, reliably identified invalid content
     items may be omitted whole. Every survivor is revalidated; no evidence rule is relaxed.
     """

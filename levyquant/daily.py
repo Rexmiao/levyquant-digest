@@ -765,11 +765,18 @@ def run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_sett
     # Several editor and translation requests run back to back; spacing them
     # keeps one edition under the free tier's per-minute request cap.
     previous = editor_module.REQUEST_SPACING_SECONDS
+    previous_fallback = editor_module.FALLBACK_API_KEY
     editor_module.REQUEST_SPACING_SECONDS = GEMINI_REQUEST_SPACING_SECONDS
+    # Paid Claude fallback for failed Gemini requests; unset means none, as before.
+    fallback_key = environment.get("ANTHROPIC_API_KEY", "")
+    editor_module.FALLBACK_API_KEY = fallback_key if isinstance(fallback_key, str) else ""
+    editor_module._gemini_paused_until = None
     try:
         return _run(config, mode, environment, output, moomoo_settings=moomoo_settings)
     finally:
         editor_module.REQUEST_SPACING_SECONDS = previous
+        editor_module.FALLBACK_API_KEY = previous_fallback
+        editor_module._gemini_paused_until = None
 
 
 def _run(config: dict, mode: str, environment: dict, output: Path, *, moomoo_settings=None) -> dict:

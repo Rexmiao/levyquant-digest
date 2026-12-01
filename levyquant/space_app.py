@@ -827,7 +827,8 @@ class SpaceApplication:
     def _run_preview(self) -> None:
         stage = "preview_setup"
         try:
-            environment = {key: self.environment[key] for key in ("GEMINI_API_KEY", "GEMINI_FREE_TIER_CONFIRMED")
+            environment = {key: self.environment[key]
+                           for key in ("GEMINI_API_KEY", "GEMINI_FREE_TIER_CONFIRMED", "ANTHROPIC_API_KEY")
                            if key in self.environment}
             config = daily.read_json(ROOT / "config/cloud.json")
             stage = "source_settings_read"

@@ -1,13 +1,16 @@
 """Offline provenance boundaries and mocked Gemini HTTP behavior."""
 
 from copy import deepcopy
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
+from levyquant import editor as editor_module
 from levyquant.editor import (
+    FALLBACK_MODEL, _claude_schema,
     DEFAULT_MODEL, HEADLINE_ONLY_SUMMARY, EditorError, EditorValidationError, editor_to_digest,
     generate_editor, load_editor_schema, validate_editor, translate_digest, SECTION_IDS, SECTION_TITLES,
     TRANSLATION_ATTEMPTS, TRANSLATION_CHUNK_SIZE, GeneratedEditor, merge_editors,
@@ -472,6 +475,215 @@ class EditorTests(unittest.TestCase):
             with self.assertRaises(EditorError):
                 generate_editor(self.articles, api_key=self.key, max_output_tokens=99999, prompt="Digest")
             self.assertEqual(opened.call_count, 0)
+
+
+class _FakeClaude:
+    """Records Messages requests and replays scripted replies (or raises)."""
+
+    def __init__(self, replies):
+        self.replies, self.requests, self.factory_calls = list(replies), [], []
+        self.messages = self
+
+    def factory(self, api_key, timeout):
+        self.factory_calls.append((api_key, timeout))
+        return self
+
+    def create(self, **kwargs):
+        self.requests.append(deepcopy(kwargs))
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        stop_reason, text = reply if isinstance(reply, tuple) else ("end_turn", reply)
+        return SimpleNamespace(stop_reason=stop_reason, content=[SimpleNamespace(type="text", text=text)])
+
+
+class ClaudeFallbackTests(unittest.TestCase):
+    def setUp(self):
+        base = EditorTests()
+        base.setUp()
+        self.articles, self.editor, self.key = base.articles, base.editor, base.key
+        self.response, self.http_error = base.response, base.http_error
+        self.fallback_key = "offline-fallback-key-do-not-log"
+        patcher = patch.multiple(editor_module, FALLBACK_API_KEY=self.fallback_key, _gemini_paused_until=None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def fake(self, replies):
+        fake = _FakeClaude(replies)
+        patcher = patch.object(editor_module, "_ANTHROPIC_CLIENT", fake.factory)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return fake
+
+    def test_rejected_gemini_key_uses_claude_and_pauses_gemini(self):
+        fake = self.fake([json.dumps(self.editor), json.dumps(self.editor)])
+        with patch("levyquant.editor._OPEN", side_effect=self.http_error(403)) as opened, \
+                patch("levyquant.editor.time.sleep"), patch("sys.stderr", new_callable=StringIO) as log:
+            first = generate_editor(self.articles, api_key=self.key, prompt="Digest")
+            second = generate_editor(self.articles, api_key=self.key, prompt="Digest")
+        self.assertEqual(first, self.editor)
+        self.assertEqual(second, self.editor)
+        self.assertEqual(opened.call_count, 1)  # paused after the 403: the second call skips Gemini
+        self.assertEqual(len(fake.requests), 2)
+        self.assertEqual(fake.factory_calls[0][0], self.fallback_key)
+        sent = fake.requests[0]
+        self.assertEqual(sent["model"], FALLBACK_MODEL)
+        self.assertEqual(sent["thinking"], {"type": "disabled"})
+        self.assertIn("Digest", sent["system"])
+        self.assertEqual([message["role"] for message in sent["messages"]], ["user"])
+        schema = sent["output_config"]["format"]["schema"]
+        self.assertEqual(sent["output_config"]["format"]["type"], "json_schema")
+        self.assertNotIn("$schema", schema)
+        self.assertFalse(schema["additionalProperties"])
+        self.assertIn("using fallback " + FALLBACK_MODEL, log.getvalue())
+        for secret in (self.key, self.fallback_key):
+            self.assertNotIn(secret, log.getvalue())
+
+    def test_transient_gemini_failure_falls_back_without_pausing(self):
+        fake = self.fake([json.dumps(self.editor)])
+        with patch("levyquant.editor._OPEN", side_effect=[self.http_error(502), self.response()]) as opened, \
+                patch("levyquant.editor.time.sleep"), patch("sys.stderr", new_callable=StringIO):
+            self.assertEqual(generate_editor(self.articles, api_key=self.key, prompt="Digest"), self.editor)
+            self.assertEqual(generate_editor(self.articles, api_key=self.key, prompt="Digest"), self.editor)
+        self.assertEqual(opened.call_count, 2)
+        self.assertEqual(len(fake.requests), 1)
+
+    def test_fallback_output_gets_the_same_validation_and_repair(self):
+        invalid = deepcopy(self.editor)
+        invalid["sections"][0]["items"][0]["summary"] = "The method uses 999 observations."
+        fake = self.fake([json.dumps(invalid), json.dumps(self.editor)])
+        with patch("levyquant.editor._OPEN", side_effect=self.http_error(401)) as opened, \
+                patch("sys.stderr", new_callable=StringIO):
+            result = generate_editor(self.articles, api_key=self.key, prompt="Digest")
+        self.assertEqual(result, self.editor)
+        self.assertEqual(opened.call_count, 1)
+        repair = fake.requests[1]["messages"]
+        self.assertEqual([message["role"] for message in repair], ["user", "assistant", "user"])
+        self.assertEqual(repair[1]["content"], json.dumps(invalid))
+
+    def test_claude_failures_are_sanitized_editor_errors(self):
+        leaky = Exception("provider-body " + self.fallback_key)
+        leaky.status_code = 529
+        cases = [(leaky, "model_http_error", 529), (("refusal", ""), "no_usable_candidate", None),
+                 (("max_tokens", "{"), "incomplete_generation", None), ("   ", "empty_editorial_output", None)]
+        payload = {"contents": [{"role": "user", "parts": [{"text": "x"}]}], "generationConfig": {"maxOutputTokens": 256}}
+        for reply, code, status in cases:
+            with self.subTest(code=code):
+                self.fake([reply])
+                with self.assertRaises(EditorError) as captured:
+                    editor_module._request_claude(payload, self.fallback_key, FALLBACK_MODEL, 30)
+                self.assertEqual(captured.exception.error_code, code)
+                self.assertEqual(captured.exception.http_status, status)
+                self.assertNotIn(self.fallback_key, str(captured.exception))
+                self.assertNotIn("provider-body", str(captured.exception))
+
+    def test_failed_fallback_reraises_gemini_error_and_does_not_pause(self):
+        leaky = Exception("provider-body " + self.fallback_key)
+        leaky.status_code = 400  # e.g. an unfunded account
+        self.fake([leaky])
+        with patch("levyquant.editor._OPEN", side_effect=self.http_error(403)), \
+                patch("sys.stderr", new_callable=StringIO) as log:
+            with self.assertRaises(EditorError) as captured:
+                generate_editor(self.articles, api_key=self.key, prompt="Digest")
+        self.assertEqual(captured.exception.http_status, 403)  # Gemini's error, not Claude's
+        self.assertIsNone(editor_module._gemini_paused_until)
+        self.assertIn("fallback failed (model_http_error, HTTP 400)", log.getvalue())
+        self.assertNotIn(self.fallback_key, log.getvalue())
+
+    def test_gemini_5xx_retry_still_runs_when_fallback_fails(self):
+        failing = Exception("down")
+        failing.status_code = 529
+        self.fake([failing])
+        with patch("levyquant.editor._OPEN", side_effect=[self.http_error(503), self.response()]) as opened, \
+                patch("levyquant.editor.time.sleep") as sleep, patch("sys.stderr", new_callable=StringIO):
+            result = generate_editor(self.articles, api_key=self.key, prompt="Digest")
+        self.assertEqual(result, self.editor)
+        self.assertEqual(opened.call_count, 2)
+        sleep.assert_called_once_with(2)
+
+    def test_paused_gemini_is_tried_again_when_fallback_fails(self):
+        failing = Exception("no credit")
+        failing.status_code = 400
+        self.fake([failing])
+        editor_module._gemini_paused_until = editor_module.time.monotonic() + 600
+        with patch("levyquant.editor._OPEN", return_value=self.response()) as opened, \
+                patch("sys.stderr", new_callable=StringIO):
+            self.assertEqual(generate_editor(self.articles, api_key=self.key, prompt="Digest"), self.editor)
+        self.assertEqual(opened.call_count, 1)
+        self.assertIsNone(editor_module._gemini_paused_until)
+
+    def test_gemini_timeout_pauses_only_after_fallback_succeeds(self):
+        fake = self.fake([json.dumps(self.editor), json.dumps(self.editor)])
+        with patch("levyquant.editor._OPEN", side_effect=TimeoutError("slow")) as opened, \
+                patch("sys.stderr", new_callable=StringIO):
+            generate_editor(self.articles, api_key=self.key, prompt="Digest")
+            generate_editor(self.articles, api_key=self.key, prompt="Digest")
+        self.assertEqual(opened.call_count, 1)
+        self.assertEqual(len(fake.requests), 2)
+
+    def test_transient_5xx_does_not_pause_gemini(self):
+        self.fake([json.dumps(self.editor)])
+        with patch("levyquant.editor._OPEN", side_effect=self.http_error(503)), \
+                patch("sys.stderr", new_callable=StringIO):
+            generate_editor(self.articles, api_key=self.key, prompt="Digest")
+        self.assertIsNone(editor_module._gemini_paused_until)
+
+    def test_no_fallback_key_keeps_the_old_behavior(self):
+        fake = self.fake([])
+        editor_module.FALLBACK_API_KEY = ""
+        with patch("levyquant.editor._OPEN", side_effect=self.http_error(403)) as opened:
+            with self.assertRaises(EditorError) as captured:
+                generate_editor(self.articles, api_key=self.key, prompt="Digest")
+        self.assertEqual(captured.exception.http_status, 403)
+        self.assertEqual(opened.call_count, 1)
+        self.assertEqual(fake.requests, [])
+        self.assertIsNone(editor_module._gemini_paused_until)
+
+    def test_translation_requests_fall_back_too(self):
+        digest = {"language": "en", "title": "Lévy Quant Daily", "coverage_warnings": [], "sections": [{
+            "id": "quant_research", "title": "QUANT RESEARCH", "items": [{
+                "title": "Momentum study", "summary": "Returns rose 5% in the sample.",
+                "analysis": "More testing is needed.", "source_ids": ["s"], "evidence": [], "event_time": None}]}]}
+        translations = {"s0.i0.title": "动量研究", "s0.i0.summary": "样本中收益上升了5%。",
+                        "s0.i0.analysis": "仍需更多测试。"}
+        fake = self.fake([json.dumps({"translations": translations})])
+        with patch("levyquant.editor._OPEN", side_effect=self.http_error(429)), \
+                patch("sys.stderr", new_callable=StringIO):
+            result = translate_digest(digest, api_key=self.key, model=DEFAULT_MODEL, max_output_tokens=4096)
+        item = result["sections"][0]["items"][0]
+        self.assertEqual((item["title"], item["summary"]), ("动量研究", "样本中收益上升了5%。"))
+        schema = fake.requests[0]["output_config"]["format"]["schema"]
+        self.assertEqual(sorted(schema["properties"]["translations"]["required"]), sorted(translations))
+
+    def test_claude_schema_drops_unsupported_keywords_only(self):
+        schema = {"$schema": "x", "type": "object", "properties": {
+            "pattern": {"type": "string", "minLength": 1, "pattern": "^a", "format": "date"},
+            "rows": {"type": "array", "maxItems": 3, "items": {"type": "object", "properties": {}}},
+            "pick": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]}}}
+        result = _claude_schema(schema)
+        self.assertEqual(result["properties"]["pattern"], {"type": "string", "format": "date"})
+        self.assertEqual(result["properties"]["rows"]["items"], {"type": "object", "properties": {}, "additionalProperties": False})
+        self.assertEqual(result["properties"]["pick"], {"anyOf": [{"type": "integer"}, {"type": "null"}]})
+        self.assertFalse(result["additionalProperties"])
+        self.assertNotIn("$schema", result)
+        self.assertIn("minLength", schema["properties"]["pattern"])  # the input is not modified
+
+    def test_daily_run_sets_and_restores_the_fallback_key(self):
+        from levyquant import daily
+        seen = {}
+
+        def fake_run(*args, **kwargs):
+            seen["key"] = editor_module.FALLBACK_API_KEY
+            editor_module._gemini_paused_until = 123.0
+            return {"status": "ok"}
+        editor_module.FALLBACK_API_KEY = "before"
+        with patch.object(daily, "_run", side_effect=fake_run):
+            daily.run({}, "preview", {"ANTHROPIC_API_KEY": "from-env"}, None)
+            self.assertEqual(seen["key"], "from-env")
+            self.assertEqual(editor_module.FALLBACK_API_KEY, "before")
+            self.assertIsNone(editor_module._gemini_paused_until)
+            daily.run({}, "preview", {}, None)
+            self.assertEqual(seen["key"], "")
 
 
 class TranslationFallbackTests(unittest.TestCase):

@@ -1,3 +1,5 @@
 # Authenticated encryption for durable state in a public repository.
-# No LLM SDK, browser runtime, GPU or paid runner is required.
 cryptography==50.0.2
+# Official Anthropic SDK, used only for the optional paid Claude fallback when a
+# Gemini request fails. No browser runtime, GPU or paid runner is required.
+anthropic==2.15.0
