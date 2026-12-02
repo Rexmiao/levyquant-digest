@@ -101,7 +101,8 @@ class IndustryTests(unittest.TestCase):
                 article("Gameday recap: Mustangs win", "https://a.example/4", 11),
                 article("Shamd mumu", "https://a.example/5", 11),  # no word-boundary match for AMD/MU
                 article("Sponsored: AI infrastructure decisions", "https://a.example/6", 12),
-                article("Micron raises HBM output", "https://a.example/1", 9)]
+                article("Micron raises HBM output", "https://a.example/1", 9),
+                article("Micron raises HBM output", "https://a.example/1?mod=rss_business", 9)]
         items = column.industry_items(rows, settings())
         self.assertEqual([item["url"] for item in items], ["https://a.example/2", "https://a.example/1", "https://a.example/3"])
         self.assertEqual(items[1]["tickers"], ["MU"])

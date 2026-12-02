@@ -20,6 +20,7 @@ import re
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+from .editor_picks import url_key
 from .feeds import _fetch_source as fetch_feed, collect_sources
 
 SEND_VARIABLE = "COVERAGE_RESEARCH_SEND"
@@ -222,12 +223,15 @@ def industry_items(articles: list[dict], settings: dict) -> list[dict]:
         title = _clean(article.get("title"), 400)
         url = _safe(article.get("url"))
         published = article.get("published_at")
-        if not title or not url or url in seen or not isinstance(published, str) or _ADVERTISING.match(title):
+        # The same article often arrives from two feeds with different tracking
+        # queries (WSJ ?mod=...), so compare links without query or fragment.
+        key = url_key(url) if url else ""
+        if not title or not url or key in seen or not isinstance(published, str) or _ADVERTISING.match(title):
             continue
         tags = [ticker for ticker, pattern in tickers if pattern.search(title)]
         if not tags and not (sector and sector.search(title)):
             continue
-        seen.add(url)
+        seen.add(key)
         chosen.append({"title": title, "source": _clean(article.get("source"), 120) or "Source",
                        "published_at": published, "url": url, "tickers": tags})
     chosen.sort(key=lambda item: item["published_at"], reverse=True)

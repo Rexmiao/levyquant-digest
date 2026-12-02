@@ -20,6 +20,7 @@ import time
 import unicodedata
 from urllib import error, request
 
+from .editor_picks import url_key
 from .render import _safe_url, format_new_york_time
 
 
@@ -106,8 +107,20 @@ quant research, or China macro and markets. A story whose figures cannot be show
 stays in, described without those figures in the source's own wording.
 Language: every title, summary and analysis is written in English. A Chinese
 original title is retained only as a quoted original alongside English text.
+Analysis is one sentence on why the event matters to markets or investors. Never
+write about the inputs or this process: no mention of excerpts, feeds, headlines,
+show notes, supplied text, verification, upstream data or what was omitted. When
+there is nothing substantive to add, set analysis to the empty string.
 No tools, web grounding, code execution, or delivery operation is available.
 """.strip()
+
+# Analysis that talks about our inputs instead of the news; such text is
+# removed from the item (the item itself stays).
+_PIPELINE_TALK = re.compile(
+    r"\b(?:excerpts?|supplied|upstream|feeds?|show[- ]notes|structured data|not (?:independently )?verified|"
+    r"only the headline|headline is available|headline only|source material|input(?:s)? (?:do|does|did)|"
+    r"(?:audio|transcript)s? (?:was|were|is|are) not|does not establish|not an established fact|"
+    r"claims are the author|the source attributes)\b", re.IGNORECASE)
 
 
 EDITOR_ERROR_CODES = frozenset((
@@ -504,6 +517,10 @@ def validate_editor(editor: object, articles: list[dict]) -> dict:
                     clean = deepcopy(item)
                     for field in ("title", "summary", "analysis"):
                         clean[field] = _text(clean[field])
+                    if _PIPELINE_TALK.search(clean["analysis"]):
+                        # Analysis about our inputs ("the excerpt does not say...")
+                        # tells readers nothing; drop it rather than the item.
+                        clean["analysis"] = ""
                     selected.append(clean)
                     seen_items.add(fingerprint)
             if selected:
@@ -864,6 +881,11 @@ def merge_editors(parts: list[dict], articles: list[dict]) -> GeneratedEditor:
     """
     merged: dict[str, list] = {}
     seen: set[str] = set()
+    # One article can reach two groups through different feeds (WSJ Markets and
+    # WSJ Technology, differing only in ?mod=). Keep the first item that cites it.
+    links = {article.get("id"): url_key(str(article.get("url") or "")) for article in articles
+             if isinstance(article, dict)}
+    cited_links: set[str] = set()
     requests = discarded = 0
     codes: set[str] = set()
     for part in parts:
@@ -875,11 +897,13 @@ def merge_editors(parts: list[dict], articles: list[dict]) -> GeneratedEditor:
         for section in part.get("sections", []):
             for item in section.get("items", []):
                 fingerprint = _norm(item["title"] + "\n" + item["summary"]).lower()
-                if fingerprint in seen:
+                item_links = {links.get(source_id) for source_id in item.get("source_ids", [])} - {None, ""}
+                if fingerprint in seen or item_links & cited_links:
                     discarded += 1
                     codes.add("duplicate_item")
                     continue
                 seen.add(fingerprint)
+                cited_links |= item_links
                 merged.setdefault(section["id"], []).append(deepcopy(item))
     editor = {"sections": [{"id": section_id, "items": merged[section_id]}
                            for section_id in SECTION_IDS if section_id in merged]}

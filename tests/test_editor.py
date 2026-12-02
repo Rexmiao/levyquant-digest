@@ -52,7 +52,8 @@ class EditorTests(unittest.TestCase):
 
     def test_merge_editors_keeps_group_items_drops_repeated_text_and_sums_metadata(self):
         second_quote = "A second paper studies momentum."
-        self.articles.append({**self.articles[0], "id": "art0002", "title": "Momentum study", "summary": second_quote})
+        self.articles.append({**self.articles[0], "id": "art0002", "title": "Momentum study", "summary": second_quote,
+                              "url": "https://example.org/momentum"})
         item = self.editor["sections"][0]["items"][0]
         other = {**deepcopy(item), "title": "Momentum study", "summary": second_quote, "source_ids": ["art0002"],
                  "evidence": [{"source_id": "art0002", "quote": second_quote}]}
@@ -68,6 +69,31 @@ class EditorTests(unittest.TestCase):
         broken = {"sections": [{"id": "quant_research", "items": [{**deepcopy(item), "source_ids": ["missing"]}]}]}
         with self.assertRaises(EditorValidationError):
             merge_editors([broken], self.articles)
+
+    def test_merge_drops_a_second_item_citing_the_same_article_from_another_feed(self):
+        # Same WSJ story from two feeds, differing only in ?mod=, lands in two groups.
+        self.articles.append({**self.articles[0], "id": "art0002", "url": "https://example.org/paper?mod=rss_tech"})
+        item = self.editor["sections"][0]["items"][0]
+        repeat = {**deepcopy(item), "title": "Linear methods compared", "source_ids": ["art0002"],
+                  "evidence": [{"source_id": "art0002", "quote": self.quote}]}
+        first = GeneratedEditor({"sections": [{"id": "company_sector", "items": [deepcopy(item)]}]}, requests=1)
+        second = GeneratedEditor({"sections": [{"id": "quant_research", "items": [repeat]}]}, requests=1)
+        merged = merge_editors([first, second], self.articles)
+        self.assertEqual([section["id"] for section in merged["sections"]], ["company_sector"])
+        self.assertEqual(merged.generation_metadata["discarded_items"], 1)
+
+    def test_analysis_about_the_inputs_is_removed_but_the_item_stays(self):
+        for text in ("Only the headline is available; the magnitude is not supplied.",
+                     "Guidance figures are omitted because they are not verified in structured upstream data.",
+                     "Show-notes claims only; the audio was not reviewed.",
+                     "Consistent with continued financial opening, per the excerpt."):
+            self.editor["sections"][0]["items"][0]["analysis"] = text
+            report = validate_editor(self.editor, self.articles)
+            self.assertTrue(report["valid"])
+            self.assertEqual(report["editor_output"]["sections"][0]["items"][0]["analysis"], "")
+        self.editor["sections"][0]["items"][0]["analysis"] = "Additional out-of-sample testing is needed."
+        kept = validate_editor(self.editor, self.articles)["editor_output"]["sections"][0]["items"][0]
+        self.assertEqual(kept["analysis"], "Additional out-of-sample testing is needed.")
 
     def test_repair_that_returns_fewer_items_keeps_the_salvaged_first_draft(self):
         bad = deepcopy(self.editor["sections"][0]["items"][0])
